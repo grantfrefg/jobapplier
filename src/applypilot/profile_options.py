@@ -217,6 +217,13 @@ _NEW_PROFILE_EXAMPLES = {
 }
 
 
+# Friendlier examples than the template's own (it holds tokens like YOUR_LEGAL_NAME, kept so an old saved
+# profile still holding them is recognised)
+_HINT_TEXT = {"personal.full_name": "Sam Taylor", "personal.preferred_name": "Sam",
+              "personal.email": "sam.taylor@gmail.com", "personal.phone": "0412 345 678", "personal.city": "Parramatta",
+              "personal.linkedin_url": "https://www.linkedin.com/in/your-name"}
+
+
 def example_hints(template: dict) -> dict[str, str]:
     """'section.key' -> the template's example for that text box, shown greyed out ("e.g. ...")."""
     hints = {}
@@ -226,7 +233,7 @@ def example_hints(template: dict) -> dict[str, str]:
                 value = (template.get(section) or {}).get(key)
                 text = ", ".join(map(str, value)) if isinstance(value, list) else str(value or "")
                 if text and key != "password":
-                    hints[f"{section}.{key}"] = text
+                    hints[f"{section}.{key}"] = _HINT_TEXT.get(f"{section}.{key}", text)
     return hints
 
 

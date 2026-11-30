@@ -18,7 +18,9 @@ function toast(msg, bad = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 3500);
 }
 async function guarded(fn, okMsg) {
-  try { await fn(); if (okMsg) toast(okMsg); } catch (e) { toast(e.message, true); }
+  const panel = clickedPanel;  // the Setup step whose button started this (set as the click began)
+  try { await fn(); if (okMsg) toast(okMsg); if (panel) markSaved(panel); return true; }
+  catch (e) { toast(e.message, true); return false; }
 }
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
@@ -51,9 +53,78 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   showTab(a.dataset.goto);
   const target = a.dataset.focus && document.getElementById(a.dataset.focus);
+  const panel = target && target.closest(".setup-panel");
+  if (panel) showStep(panel.dataset.step, true);
   if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
   else window.scrollTo(0, 0);
 });
+
+// ---------- setup steps: one part of Setup at a time, with a menu ----------
+// Setup was one 6,500px page with nine Save buttons; the step that matters most (industry and skills)
+// sat 4,000px down, and it was easy to fill a card in and scroll on without saving.
+let clickedPanel = null;
+document.addEventListener("click", (e) => {  // capture: runs before the button's own handler
+  clickedPanel = e.target.closest && e.target.closest("button") ? e.target.closest(".setup-panel") : null;
+  setTimeout(() => (clickedPanel = null));
+}, true);
+const PAIRED_STEPS = { skills: "profile", profile: "skills" };  // one Save stores both parts of the profile
+function markSaved(panel) {
+  delete panel.dataset.dirty;
+  const pair = PAIRED_STEPS[panel.dataset.step];
+  if (pair) delete document.querySelector(`.setup-panel[data-step="${pair}"]`).dataset.dirty;
+  renderSteps();
+}
+function markDirty(e) {
+  const panel = e.target.closest(".setup-panel");
+  if (!panel || panel.dataset.autosave || e.target.closest("#answers") || e.target.type === "file") return;
+  if (!panel.dataset.dirty) { panel.dataset.dirty = "1"; renderSteps(); }
+}
+document.addEventListener("input", markDirty);
+document.addEventListener("change", markDirty);
+const steps = () => $$(".setup-panel");
+let currentStep = null;
+function stepDone(step) {
+  const c = (status && status.checks) || {};
+  return { ai: !!c.llm_key, resume: !!c.resume_txt, profile: !!c.profile, search: !!c.searches,
+           skills: !!c.profile && !!(status && status.industry) && !((status && status.example_skills) || []).length,
+         }[step];
+}
+function renderSteps() {
+  $("#setup-steps").replaceChildren(...steps().map((p, i) => {
+    const done = stepDone(p.dataset.step);
+    return el("button", { type: "button", class: "setup-step" + (p.dataset.step === currentStep ? " active" : ""),
+                          "aria-current": p.dataset.step === currentStep ? "step" : false,
+                          onclick: () => showStep(p.dataset.step) },
+      el("span", { class: "step-mark" + (done ? " done" : "") }, done ? "✓" : String(i + 1)),
+      el("span", {}, p.dataset.title),
+      p.dataset.dirty ? el("span", { class: "step-unsaved", title: "Changes not saved yet" }, "unsaved") : "");
+  }));
+}
+function showStep(step, force = false) {
+  const all = steps(), from = all.find((p) => p.dataset.step === currentStep);
+  if (!force && from && from.dataset.dirty && step !== currentStep &&
+      !confirm(`"${from.dataset.title}" has changes you haven't saved. Leave without saving?`)) return;
+  if (!all.some((p) => p.dataset.step === step)) step = all[0].dataset.step;
+  currentStep = step;
+  all.forEach((p) => p.classList.toggle("active", p.dataset.step === step));
+  const i = all.findIndex((p) => p.dataset.step === step);
+  $("#step-back").style.visibility = i > 0 ? "" : "hidden";
+  $("#step-next").style.visibility = i < all.length - 1 ? "" : "hidden";
+  if (i < all.length - 1) $("#step-next").textContent = "Next: " + all[i + 1].dataset.title + " →";
+  try { localStorage.setItem("ap-step", step); } catch {}
+  renderSteps();
+}
+function moveStep(by) {
+  const all = steps(), i = all.findIndex((p) => p.dataset.step === currentStep);
+  showStep(all[Math.max(0, Math.min(all.length - 1, i + by))].dataset.step);
+  $(".setup-layout").scrollIntoView({ block: "start" });
+}
+$("#step-back").addEventListener("click", () => moveStep(-1));
+$("#step-next").addEventListener("click", () => moveStep(1));
+window.addEventListener("beforeunload", (e) => {
+  if (steps().some((p) => p.dataset.dirty)) { e.preventDefault(); e.returnValue = ""; }
+});
+{ let saved = null; try { saved = localStorage.getItem("ap-step"); } catch {} showStep(saved || "ai", true); }
 
 // ---------- status ----------
 async function refreshStatus() {
@@ -65,12 +136,6 @@ async function refreshStatus() {
   eb.textContent = local ? "Browser engine (" + (status.provider_name || "no AI key") + ", " + status.local_model + ")"
     : status.engine === "codex" ? "Codex engine" : "Claude Code engine";
   eb.className = "badge " + (local ? "ok" : "");
-  const tb = $("#tier-badge");
-  // "Tier 3: Full Auto-Apply" meant nothing to people; say only when something's missing, and what for
-  tb.textContent = status.tier === 1 ? "Add an AI key in Setup to score jobs"
-    : "Finish Setup to apply (see the checklist)";
-  tb.className = "badge warn";
-  tb.style.display = status.tier === 3 ? "none" : "";
   $("#data-dir").textContent = status.data_dir;
   $$(".data-dir").forEach((c) => (c.textContent = status.data_dir));
   const b = status.budget, bb = $("#budget-badge");
@@ -85,7 +150,6 @@ async function refreshStatus() {
   }
   document.body.classList.toggle("desktop", status.desktop);
   $("#quit").style.display = status.desktop ? "" : "none";
-  tb.style.display = status.desktop ? "none" : "";
   if (status.desktop) {
     $("#engine-sub").textContent = "Choose how applications get filled in, and the AI that reads job forms and " +
       "your resume. Gemini is free; OpenAI and Claude use your own paid key.";
@@ -94,21 +158,29 @@ async function refreshStatus() {
   const c = status.checks;
   const items = [
     [status.provider && status.provider.endsWith("_cli") ? "AI ready (" + status.provider_name + ")" : "AI key saved",
-     c.llm_key],
-    ["Resume text", c.resume_txt],
-    ["Resume PDF", c.resume_pdf],
-    ["Profile", c.profile],
+     c.llm_key, "ai"],
+    ["Resume text", c.resume_txt, "resume"],
+    ["Resume PDF (optional)", c.resume_pdf, "resume"],
+    ["Profile", c.profile, "profile"],
     [status.industry ? "Industry: " + status.industry
-       : "Industry: choose yours in Your profile (it sets your skill boxes)", c.profile && !!status.industry],
+       : "Industry: choose yours (it sets your skill boxes)", c.profile && !!status.industry, "skills"],
     [status.example_skills && status.example_skills.length
        ? "Skills list: remove the examples you don't use (" + status.example_skills.join(", ") +
          "), then tick 'My skills list is accurate'" : "Skills list",
-     c.profile && !(status.example_skills || []).length],
-    ["Job search", c.searches],
-    local ? ["Browser ready", c.playwright && c.browser]
-      : [(status.engine === "codex" ? "Codex" : "Claude Code") + " CLI found", c.agent_cli],
+     c.profile && !(status.example_skills || []).length, "skills"],
+    ["Job search", c.searches, "search"],
+    local ? ["Browser ready", c.playwright && c.browser, "ai"]
+      : [(status.engine === "codex" ? "Codex" : "Claude Code") + " CLI found", c.agent_cli, "ai"],
   ];
-  $("#checklist").replaceChildren(...items.map(([t, ok]) => el("li", { class: ok ? "done" : "" }, t)));
+  $("#checklist").replaceChildren(...items.map(([t, ok, step]) => el("li", { class: ok ? "done" : "" },
+    step ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); showStep(step); } }, t) : t)));
+  renderSteps();
+  // "Tier 3: Full Auto-Apply" meant nothing to people: the badge now only says how much of Setup is left
+  const left = items.filter(([t, ok]) => !ok && !t.includes("(optional)")).length;
+  const tb = $("#tier-badge");
+  tb.textContent = left === 1 ? "Setup: 1 thing left" : `Setup: ${left} things left`;
+  tb.className = "badge warn";
+  tb.style.display = left ? "" : "none";
 
   const s = status.stats;
   $("#stats").replaceChildren(...[
@@ -437,7 +509,7 @@ function profileField(path, value, options, numbers, examples = "") {
 
 function currentSkills() {
   const out = {};
-  for (const input of document.querySelectorAll('#profile-form [data-path^="skills_boundary."]')) {
+  for (const input of document.querySelectorAll('#profile-form [data-path^="skills_boundary."], #skills-slot [data-path^="skills_boundary."]')) {
     out[input.dataset.path.split(".")[1]] = input.value.split(",").map((v) => v.trim()).filter(Boolean);
   }
   return out;
@@ -479,7 +551,7 @@ async function loadProfile() {
     // Industry and skills first: they matter most (tailoring may only name skills from here), and the
     // "My skills list is accurate" tick sits with them
     const fieldset = skills.closest("fieldset");
-    form.prepend(fieldset);
+    $("#skills-slot").replaceChildren(fieldset);  // its own Setup step
     fieldset.append($("#skills-confirmed").closest("label"));
   }
   if (ind && skills) {
@@ -490,9 +562,9 @@ async function loadProfile() {
     });
   }
 }
-$("#save-profile").addEventListener("click", () => guarded(async () => {
+const saveProfile = () => guarded(async () => {
   const out = {};
-  for (const input of $$("#profile-form [data-path]")) {
+  for (const input of $$("#profile-form [data-path], #skills-slot [data-path]")) {
     const [section, key] = input.dataset.path.split(".");
     out[section] ??= {};
     out[section][key] = input.dataset.list
@@ -500,7 +572,9 @@ $("#save-profile").addEventListener("click", () => guarded(async () => {
   }
   out.skills_confirmed = $("#skills-confirmed").checked;
   await post("/api/profile", out); await refreshStatus();
-}, "Profile saved"));
+}, "Profile saved");
+$("#save-profile").addEventListener("click", saveProfile);
+$$(".save-profile").forEach((b) => b.addEventListener("click", saveProfile));
 
 // ---------- setup: your writing ----------
 async function loadWriting() {

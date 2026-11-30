@@ -8,6 +8,19 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Changed
+- **Setup in steps.** Setup was one long page (about 6,500 px, nine Save buttons) with the most important part,
+  your industry and skills, 4,000 px down. It's now seven steps with a menu on the left: AI and applying, Your
+  resume, Industry and skills, Your profile, Job search, Resume look and Optional extras, with Back and Next.
+  Each step shows a tick when it's done, and "unsaved" when you've changed something without saving; leaving
+  that step (or closing the page) asks first. Checklist items open their step.
+- **A new profile starts empty.** It used to be filled with the template's examples (YOUR_PREFERRED_NAME,
+  123 Main St, Company A...) as real values, and Save refused them until each was deleted. They're now grey
+  hints in empty boxes; the made-up salary, postcode and years of experience start empty too.
+- **Plain words.** Profile labels (LinkedIn URL, Work rights, Need visa sponsorship, Diversity questions...),
+  pipeline steps (Get full ads, Cover letters, Make PDFs) and "Checks" instead of Strictness. The "Tier 3: Full
+  Auto-Apply" badge is gone; the header says how many Setup items are left, until none are.
+
 ## [0.18.1] - 2026-11-12
 
 ### Fixed

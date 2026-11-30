@@ -757,6 +757,7 @@ def test_new_profile_shows_examples_as_hints_and_saves(client):
     assert data["hints"]["personal.address"] == "123 Main St"
     assert data["hints"]["resume_facts.preserved_companies"] == "Company A, Company B"
     assert "personal.password" not in data["hints"]
+    assert data["hints"]["personal.preferred_name"] == "Sam"  # not the template's YOUR_PREFERRED_NAME token
     p["personal"].update(full_name="Sam Taylor", email="sam@example.com", phone="0400 000 000")
     assert client.post("/api/profile", json=p).status_code == 200
     # a saved profile keeps its own numbers

@@ -140,3 +140,30 @@
   .look-full .bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; align-items: center;
                     justify-content: space-between; padding: 8px 12px; background: var(--panel);
                     border-bottom: 1px solid var(--border); color: var(--text); }
+
+  /* Setup steps: a menu on the left, one part at a time */
+  .setup-layout { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
+  .setup-steps { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px;
+                 background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 8px; }
+  .setup-step { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none;
+                border: 0; border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; color: var(--text);
+                cursor: pointer; }
+  .setup-step:hover { background: var(--bg); }
+  .setup-step.active { background: var(--bg); font-weight: 600; }
+  .step-mark { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center;
+               font-size: 12px; border: 1px solid var(--border); color: var(--muted); }
+  .step-mark.done { background: var(--ok-bg); color: var(--ok); border-color: transparent; font-weight: 700; }
+  .step-unsaved { margin-left: auto; font-size: 11px; color: var(--warn); }
+  .setup-panel { display: none; }
+  .setup-panel.active { display: block; }
+  .setup-panel > .card + .card, .setup-panel > .grid + .card { margin-top: 16px; }
+  .setup-nav { justify-content: space-between; }
+  .checklist a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--muted); }
+  @media (max-width: 760px) {
+    .setup-layout { grid-template-columns: 1fr; }
+    .setup-steps { position: static; flex-direction: row; overflow-x: auto; }
+    .setup-step { width: auto; white-space: nowrap; }
+  }
+  #skills-slot fieldset { border: 0; padding: 0; margin: 0; }
+  #skills-slot legend { display: none; }
+  .setup-panels { min-width: 0; }
