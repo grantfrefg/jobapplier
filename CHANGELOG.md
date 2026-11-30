@@ -8,6 +8,8 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-11-30
+
 ### Changed
 - **Find jobs:** "Run a step again" is one menu next to Run (picking a step runs it), not a second row with its own
   button. With "Let me choose which jobs get tailored" on, Tailor and Cover letters are no longer shown as unticked
