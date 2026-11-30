@@ -8,6 +8,17 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Changed
+- **Find jobs:** "Run a step again" is one menu next to Run (picking a step runs it), not a second row with its own
+  button. With "Let me choose which jobs get tailored" on, Tailor and Cover letters are no longer shown as unticked
+  steps (it read as if tailoring were off); a note says they run when you press Tailor ticked jobs.
+- The header's engine badge shows an engine picked in Setup but not saved yet ("→ Codex engine (not saved)").
+- Disabled buttons and menus stay readable, in dark mode too.
+
+### Fixed
+- Setup's skills step (and the checklist's "Skills list") ticked itself with every skills box empty. It now needs
+  at least one skill, or "My skills list is accurate" ticked.
+
 ## [0.20.1] - 2026-11-30
 
 ### Changed
