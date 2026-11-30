@@ -1500,9 +1500,34 @@ $("#test-browser").addEventListener("click", async (e) => {
 $("#quit").addEventListener("click", () => guarded(async () => {
   if (!confirm("Quit Jobapplier?")) return;
   await post("/api/shutdown");
+  showQuit();
+}));
+
+// ---------- closing the tab quits the desktop app ----------
+// Most people close the tab rather than press Quit, and the app then kept running unseen. This tab says
+// hello every 15 s and goodbye as it closes; the desktop app quits when no tab is left (a search or an
+// application still running finishes first). A reload says goodbye and hello again, so it doesn't quit.
+const TAB_ID = (crypto.randomUUID && crypto.randomUUID()) || String(Math.random()).slice(2);
+let tabMisses = 0;
+async function tabHello() {
+  try {
+    await post("/api/tab", { id: TAB_ID });
+    tabMisses = 0;
+  } catch {
+    // The app has quit (or was closed another way): say so rather than leave a page that does nothing
+    if (status && status.desktop && ++tabMisses >= 2) showQuit();
+  }
+}
+function showQuit() {
   document.body.replaceChildren(el("main", {}, el("div", { class: "card" },
     el("h2", {}, "Jobapplier has quit"), el("p", { class: "sub" }, "You can close this tab. Open the app again any time."))));
-}));
+}
+tabHello();
+setInterval(tabHello, 15000);
+window.addEventListener("pagehide", () => {
+  try { navigator.sendBeacon("/api/tab/bye", new Blob([JSON.stringify({ id: TAB_ID })], { type: "application/json" })); }
+  catch {}
+});
 
 // ---------- long help text: the first sentence, then "more" ----------
 // Almost every card opened with a paragraph of small grey text; it read like a manual. The first sentence

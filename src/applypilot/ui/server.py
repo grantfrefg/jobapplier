@@ -79,6 +79,53 @@ def _browser_control_ready() -> bool:
     return mcp_command() is not None
 
 
+class TabWatch:
+    """Which browser tabs have the app open, so the desktop app can quit when the last one closes
+    (most people close the tab rather than press Quit).
+
+    Each tab says hello every few seconds and sends a goodbye as it closes. A goodbye isn't final at
+    once: a reload sends one too, then the new page says hello within a second or two. A tab that just
+    goes quiet (the browser crashed, the laptop lid closed) counts as closed after TIMEOUT; browsers
+    slow a hidden tab's timers to about once a minute, so that's generous."""
+
+    GRACE = 10       # seconds after the last goodbye before quitting, so a reload doesn't quit
+    TIMEOUT = 180    # seconds without a hello before a tab counts as gone
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self.clock = clock
+        self.tabs: dict[str, float] = {}
+        self.last_bye: float | None = None
+        self.ever_open = False
+        self._lock = threading.Lock()
+
+    def hello(self, tab: str) -> None:
+        with self._lock:
+            self.tabs[tab[:64]] = self.clock()
+            self.ever_open = True
+
+    def bye(self, tab: str) -> None:
+        with self._lock:
+            self.tabs.pop(tab[:64], None)
+            self.last_bye = self.clock()
+
+    def woke(self) -> None:
+        """The computer was asleep: the tabs couldn't say hello either, so don't count that time."""
+        with self._lock:
+            now = self.clock()
+            self.tabs = {t: now for t in self.tabs}
+
+    def all_closed(self) -> bool:
+        """True once tabs were open and none is now (after the grace period)."""
+        with self._lock:
+            if not self.ever_open:
+                return False  # the page never opened: the idle timer handles that
+            now = self.clock()
+            self.tabs = {t: seen for t, seen in self.tabs.items() if now - seen < self.TIMEOUT}
+            if self.tabs:
+                return False
+            return self.last_bye is None or now - self.last_bye >= self.GRACE
+
+
 class SubprocessTask:
     """One child process (CLI run or browser install) with a rolling log.
 
@@ -527,6 +574,23 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         return task.running or session.busy
 
     app.state.busy = busy
+    tabs = TabWatch()
+    app.state.tabs = tabs
+
+    @app.post("/api/tab")
+    async def tab_hello(request: Request) -> dict:
+        body = await request.json()
+        tabs.hello(str(body.get("id") or ""))
+        return {"ok": True}
+
+    @app.post("/api/tab/bye")
+    async def tab_bye(request: Request) -> dict:
+        try:  # sent by navigator.sendBeacon as the tab closes
+            body = json.loads((await request.body()) or b"{}")
+        except ValueError:
+            body = {}
+        tabs.bye(str(body.get("id") or ""))
+        return {"ok": True}
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

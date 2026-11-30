@@ -8,6 +8,13 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Changed
+- **Closing the tab quits the desktop app.** Most people close the tab rather than press Quit, and the app then
+  kept running unseen. The page now tells the app it's open every 15 seconds and says goodbye as it closes;
+  the app quits about 10 seconds after the last tab closes. A reload doesn't quit it, a search or an application
+  that's still running finishes first, and a laptop that was asleep doesn't count as closed. If the app has
+  quit, an open page says so.
+
 ## [0.20.0] - 2026-11-30
 
 ### Added
