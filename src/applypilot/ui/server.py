@@ -738,6 +738,12 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             # Your own skill categories, as saved: the template's are only a start for new profiles
             template = {**template, "skills_boundary": {}}
         profile = po.normalise_profile(_deep_merge(template, saved or {}))
+        # The template's example values (YOUR_PREFERRED_NAME, Company A, 123 Main St...) are shown as grey
+        # hints in empty boxes, never as values: saving refused them until each was deleted by hand
+        hints = po.example_hints(template)
+        profile = po.without_placeholders(profile)
+        if saved is None:
+            profile = po.without_new_profile_examples(profile)
         from applypilot import market
         shown = po.options_for(market.current(profile))
         for path, values in shown.items():  # a saved value from the other market stays selectable
@@ -750,7 +756,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         confirmed = bool(profile.pop("skills_confirmed", False))
         from applypilot import industries
         from applypilot.scoring.facts import _template_skills
-        return {"exists": saved is not None, "profile": profile, "template": template,
+        return {"exists": saved is not None, "profile": profile, "template": template, "hints": hints,
                 "options": options, "numbers": sorted(po.NUMBERS), "skills_confirmed": confirmed,
                 "skill_layouts": industries.skill_layouts(),
                 # Example skills from the profile template (now or before): a box holding only these

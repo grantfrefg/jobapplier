@@ -296,7 +296,7 @@
         above the Minimum score automatically.</small></span></label>
     <div class="row">
       <label style="margin:0" title="Only jobs scoring at least this (1-10) get a tailored resume and cover letter">Minimum score <input type="number" id="min-score" value="7" min="1" max="10" style="width:70px"></label>
-      <label style="margin:0" title="How hard the checks on tailored resumes are. Lenient skips the AI fact-check (fewer requests).">Strictness
+      <label style="margin:0" title="How hard the checks on tailored resumes are. Lenient skips the AI fact-check (fewer requests).">Checks
         <select id="validation" style="width:auto">
           <option value="normal">normal</option><option value="lenient">lenient (fewest API calls)</option>
           <option value="strict">strict</option></select></label>
@@ -319,12 +319,12 @@
         <select id="rerun-step" style="width:auto">
           <option value="discover" id="rerun-discover">Discover: retry the searches that failed</option>
           <option value="discover_all">Discover: search every board again</option>
-          <option value="enrich">Enrich: get descriptions and links again</option>
+          <option value="enrich">Get full ads: get descriptions and links again</option>
           <option value="score">Score again</option>
           <option value="tailor">Tailor: write resume + cover letter again</option>
           <option value="cover">Cover letter only</option>
           <option value="review">Fact-check the documents again</option>
-          <option value="pdf">Pdf: make the PDFs again</option>
+          <option value="pdf">Make PDFs: make the PDFs again</option>
           <option value="ats">ATS check again</option>
           <option value="screen">Recruiter screen again</option></select></label>
       <button class="btn secondary" id="rerun-all">Run again</button>
@@ -339,7 +339,7 @@
         <dd>Searches LinkedIn, Indeed Australia and Jora with the job titles and places from Setup → Job search.
           Jobs outside your locations, or with an excluded title, are dropped. The same role listed on several sites
           is kept once (LinkedIn first, then Indeed, then Jora). SEEK isn't searched: its terms forbid it.</dd>
-        <dt>2. Enrich <span class="muted">(AI only when needed)</span></dt>
+        <dt>2. Get full ads <span class="muted">(AI only when needed)</span></dt>
         <dd>Opens each job's page to get the full description and the link to apply. Most pages are read without
           AI; the AI is asked only for pages it can't read otherwise.</dd>
         <dt>3. Score <span class="muted">(1 request per 10 jobs)</span></dt>
@@ -354,9 +354,9 @@
           plus a cover letter. It may change order, emphasis and wording, never facts. Code then checks every title,
           employer, date, skill and number against your real resume, and an AI fact-check reads the result. A draft
           that fails is written again (up to 4 drafts in all); if none passes, nothing is used (see "What the log means").</dd>
-        <dt>5. Cover <span class="muted">(only for older jobs)</span></dt>
+        <dt>5. Cover letters <span class="muted">(only for older jobs)</span></dt>
         <dd>Cover letters now come with step 4. This step only writes letters for jobs tailored before that.</dd>
-        <dt>6. Pdf <span class="muted">(no AI)</span></dt>
+        <dt>6. Make PDFs <span class="muted">(no AI)</span></dt>
         <dd>Turns both documents into A4 PDFs laid out for applicant tracking systems (plain, one column, standard
           headings). Each resume also gets an ATS score, shown on the Apply tab.</dd>
         <dt>Then: Apply tab</dt>
@@ -377,7 +377,7 @@
           checks keeps the old letter. <i>Fact-check again</i> is the AI review from step 4 on the documents the job
           has now (1 request); a job it flags keeps its documents and says what was found, so you can Redo it or
           apply as it is.</dd>
-        <dt>Strictness</dt>
+        <dt>Checks</dt>
         <dd><i>normal</i>: the usual checks. <i>strict</i>: overused words such as "leverage" also count as errors.
           <i>lenient</i>: skips the AI fact-check (about half the requests); the code checks still run.</dd>
       </dl>
@@ -421,7 +421,7 @@
           <b>Try again</b> on the job (Apply → All jobs).<br>
           2. <b>Press Try again.</b> Each try writes new drafts, and a borderline job often passes the second
           time.<br>
-          3. <b>Set Strictness to lenient</b> (above) before pressing <b>Run</b> or <b>Try again</b>. It skips the
+          3. <b>Set Checks to lenient</b> (above) before pressing <b>Run</b> or <b>Try again</b>. It skips the
           AI fact-check, the step that rejects "stretched" claims. The code checks still remove invented titles,
           employers, skills, tools and numbers, but a reworded duty that overstates what you did can get through,
           so read those resumes before you send them. It also halves the requests per job.<br>
@@ -665,7 +665,7 @@
       <li><b>What jobs to look for.</b> Your city (e.g. <i>Sydney, NSW</i>), the job titles you want, and words to
         skip (e.g. <i>Senior, Lead, Intern</i>). Press <b>Save search</b>.</li>
       <li><b>Your profile.</b> The answers application forms ask for: contact details, work rights, notice period,
-        salary, and your skills. Replace the example values, take the time to fill in the <b>skills</b> list
+        salary, and your skills. Fill in the empty boxes (the grey text is only an example), take the time to fill in the <b>skills</b> list
         properly (it makes tailored resumes better; <a href="#g-skills">see why</a>), tick <b>My skills list is
         accurate</b>, and press <b>Save profile</b>.</li>
     </ol>
@@ -764,9 +764,9 @@
       run takes from a few minutes to half an hour, depending on how many searches you have.</p>
     <ol>
       <li><b>Discover</b> searches the job boards (no AI).</li>
-      <li><b>Enrich</b> opens each job to get the full description and the link to apply.</li>
+      <li><b>Get full ads</b> opens each job to get the full description and the link to apply.</li>
       <li><b>Score</b> rates each job 1–10 against your resume and profile, with the reason.</li>
-      <li><b>Tailor</b> and <b>Cover</b> write the documents, and <b>Pdf</b> makes the PDFs you upload.</li>
+      <li><b>Tailor</b> and <b>Cover letters</b> write the documents, and <b>Make PDFs</b> makes the PDFs you upload.</li>
     </ol>
     <p>With <b>Let me choose which jobs get tailored</b> ticked (the default), Run stops after scoring so you can pick
       the jobs (next step). Untick it to have every job at or above the <b>Minimum score</b> tailored automatically.</p>
@@ -837,7 +837,7 @@
       <li>Make your resume and profile complete: add real experience, tools and achievements you left out, list every
         skill you really use, and tick <b>My skills list is accurate</b>. Then <b>Try again</b>.</li>
       <li>Press <b>Try again</b>: a borderline job often passes the second time.</li>
-      <li>Set <b>Strictness</b> (Find jobs) to <i>lenient</i>. It skips the AI fact-check; the code checks still
+      <li>Set <b>Checks</b> (Find jobs) to <i>lenient</i>. It skips the AI fact-check; the code checks still
         remove invented titles, employers, skills and numbers. Read those resumes before you send them.</li>
       <li>Skip jobs you can't honestly match: add words like <i>Senior</i> to <i>Skip jobs whose title contains</i>,
         or raise the Minimum score.</li>
@@ -848,7 +848,7 @@
     <p>Recruiters read a lot of generated applications, and what puts them off is text that's generic, samey or
       obviously copied from the ad. Four things help:</p>
     <ul>
-      <li><b>Tailoring style</b> (Find jobs, next to Strictness). <i>Full rewrite</i> rewords bullets and the summary
+      <li><b>Tailoring style</b> (Find jobs, next to Checks). <i>Full rewrite</i> rewords bullets and the summary
         for each ad: the best keyword match. <i>Light touch</i> keeps your bullets word for word, only swapping in the
         ad's term for the same thing and reordering, and changes at most one sentence of your summary. Resumes then
         read like you wrote them, because you did. A light-touch draft that rewrote too much is sent back.</li>
@@ -910,9 +910,9 @@
       <tbody>
         <tr><td>Discover (LinkedIn, Indeed)</td><td>none</td></tr>
         <tr><td>Discover (Jora)</td><td>about 2 the first time, then none</td></tr>
-        <tr><td>Enrich</td><td>only for pages it can't read otherwise</td></tr>
+        <tr><td>Get full ads</td><td>only for pages it can't read otherwise</td></tr>
         <tr><td>Score</td><td>about 1 per 10 jobs</td></tr>
-        <tr><td>Tailor (resume + cover letter)</td><td>about 2 per job (1 with lenient strictness)</td></tr>
+        <tr><td>Tailor (resume + cover letter)</td><td>about 2 per job (1 with Checks set to lenient)</td></tr>
         <tr><td>Recruiter screen</td><td>2 per job (1 after a Redo); none when set to "only when I press it"</td></tr>
         <tr><td>Apply (browser engine)</td><td>a few per application, only for questions it hasn't seen</td></tr>
       </tbody>

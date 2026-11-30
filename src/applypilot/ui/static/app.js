@@ -66,8 +66,11 @@ async function refreshStatus() {
     : status.engine === "codex" ? "Codex engine" : "Claude Code engine";
   eb.className = "badge " + (local ? "ok" : "");
   const tb = $("#tier-badge");
-  tb.textContent = "Tier " + status.tier + ": " + status.tier_label;
-  tb.className = "badge " + (status.tier === 3 ? "ok" : "warn");
+  // "Tier 3: Full Auto-Apply" meant nothing to people; say only when something's missing, and what for
+  tb.textContent = status.tier === 1 ? "Add an AI key in Setup to score jobs"
+    : "Finish Setup to apply (see the checklist)";
+  tb.className = "badge warn";
+  tb.style.display = status.tier === 3 ? "none" : "";
   $("#data-dir").textContent = status.data_dir;
   $$(".data-dir").forEach((c) => (c.textContent = status.data_dir));
   const b = status.budget, bb = $("#budget-badge");
@@ -297,7 +300,7 @@ const PROFILE_SECTIONS = {
     "ATS keyword searches look for). Leave out anything you couldn't talk about in an interview.",
   resume_facts: "Checks that keep tailored resumes honest. Employers and the university listed here must " +
     "appear in every tailored resume (a draft that drops one is rejected); projects and real numbers " +
-    "(\"cut costs 30%\") can be quoted. Use only what's in your resume; clear the examples if unsure.",
+    "(\"cut costs 30%\") can be quoted. Use only what's in your resume; leave a box empty if unsure.",
   eeo_voluntary: "Optional diversity questions some forms ask. \"Prefer not to say\" is always fine; these are " +
     "only used to answer those questions.",
 };
@@ -328,7 +331,28 @@ const PROFILE_FIELDS = {
   "resume_facts.real_metrics": "Numbers from your resume the writer may use, e.g. 30% cost reduction.",
 };
 const PROFILE_KEY_SECTIONS = new Set(["skills_boundary"]);
+const SECTION_NAMES = { personal: "About you", work_authorization: "Work rights", availability: "Availability",
+                        compensation: "Salary", experience: "Experience", resume_facts: "Facts every resume keeps",
+                        eeo_voluntary: "Diversity questions (optional)" };
 const FIELD_LABELS = {
+  "personal.full_name": "Full name", "personal.password": "Password for job sites", "personal.address": "Street address",
+  "personal.province_state": "State or region", "personal.postal_code": "Postcode", "personal.linkedin_url": "LinkedIn URL",
+  "personal.github_url": "GitHub URL", "personal.portfolio_url": "Portfolio URL", "personal.website_url": "Website",
+  "work_authorization.legally_authorized_to_work": "Allowed to work here",
+  "work_authorization.require_sponsorship": "Need visa sponsorship",
+  "work_authorization.work_permit_type": "Citizenship or visa",
+  "availability.available_for_full_time": "Want full-time work", "availability.available_for_contract": "Want contract work",
+  "availability.drivers_licence": "Driver's licence",
+  "compensation.salary_expectation": "Expected salary", "compensation.salary_currency": "Currency",
+  "compensation.salary_range_min": "Minimum salary", "compensation.salary_range_max": "Maximum salary",
+  "compensation.currency_conversion_note": "Pay in other currencies (note)",
+  "experience.years_of_experience_total": "Years of experience", "experience.education_level": "Highest education",
+  "experience.target_role": "Role you want",
+  "resume_facts.preserved_companies": "Employers every resume must keep",
+  "resume_facts.preserved_projects": "Projects to keep", "resume_facts.preserved_school": "University or school",
+  "resume_facts.real_metrics": "Real numbers you can quote",
+  "eeo_voluntary.aboriginal_or_torres_strait_islander": "Aboriginal or Torres Strait Islander",
+  "eeo_voluntary.disability_status": "Disability", "eeo_voluntary.race_ethnicity": "Ethnicity",
   "work_authorization.course_end": "Course ends (MM/YYYY)",
   "work_authorization.study_level": "Course level",
   "work_authorization.post_study_visa": "Visa after your course",
@@ -336,6 +360,7 @@ const FIELD_LABELS = {
 
 let skillLayouts = {};  // industry -> [[profile key, examples], ...] (applypilot/industries.py)
 let templateSkills = new Set();  // the profile template's example skills (now or before), lower case
+let profileHints = {};  // "section.key" -> an example shown greyed out in the empty box
 
 // The skill boxes for an industry: its own boxes, plus any other saved box that holds skills of yours
 // (marked "from another field"), so switching industry never loses what you typed. A box from another
@@ -403,7 +428,8 @@ function profileField(path, value, options, numbers, examples = "") {
   } else {
     input = el("input", { id, type: numbers.includes(path) ? "number" : type, "data-path": path,
                           "data-list": isList ? "1" : false, min: numbers.includes(path) ? "0" : false,
-                          value: isList ? value.join(", ") : String(value ?? "") });
+                          value: isList ? value.join(", ") : String(value ?? ""),
+                          placeholder: profileHints[path] ? "e.g. " + profileHints[path] : false });
   }
   const help = PROFILE_FIELDS[path] || (examples ? "e.g. " + examples : "");
   return el("div", {}, label, input, help ? el("small", { class: "help" }, help) : "");
@@ -419,8 +445,9 @@ function currentSkills() {
 
 async function loadProfile() {
   const { profile, options = {}, numbers = [], skills_confirmed = false, skill_layouts = {},
-          template_skills = [] } = await api("/api/profile");
+          template_skills = [], hints = {} } = await api("/api/profile");
   skillLayouts = skill_layouts;
+  profileHints = hints;
   templateSkills = new Set(template_skills);
   $("#skills-confirmed").checked = skills_confirmed;
   const form = $("#profile-form");
@@ -434,7 +461,7 @@ async function loadProfile() {
     else for (const [key, value] of Object.entries(fields)) box.append(profileField(section + "." + key, value, options, numbers));
     form.append(el("fieldset", { class: PROFILE_KEY_SECTIONS.has(section) ? "key" : "" },
       el("legend", {}, section === "skills_boundary" ? "Your industry and skills (the most important part for tailoring)"
-                                                     : human(section)),
+                                                     : SECTION_NAMES[section] || human(section)),
       PROFILE_SECTIONS[section] ? el("p", { class: "why" }, PROFILE_SECTIONS[section]) : "", box));
   }
   // Course end, study level and the visa after it only matter on a student visa: shown just then
@@ -638,6 +665,8 @@ async function loadAnswers() {
 
 // ---------- find jobs ----------
 const STAGES = ["discover", "enrich", "score", "tailor", "cover", "pdf", "screen"];
+const STAGE_NAMES = { discover: "Discover", enrich: "Get full ads", score: "Score", tailor: "Tailor",
+                      cover: "Cover letters", pdf: "Make PDFs", screen: "Recruiter screen" };
 const STAGE_HELP = {
   discover: "Search the job boards for new jobs (no AI)",
   enrich: "Get each job's full description and application link",
@@ -650,7 +679,7 @@ const STAGE_HELP = {
 };
 $("#stage-boxes").replaceChildren(...STAGES.map((s) =>
   el("label", { class: "choice", style: "margin:0", title: STAGE_HELP[s] },
-    el("input", { type: "checkbox", value: s, checked: true }), s === "screen" ? "Recruiter screen" : human(s))));
+    el("input", { type: "checkbox", value: s, checked: true }), STAGE_NAMES[s])));
 $$("#stage-boxes input").forEach((b) => b.addEventListener("change", () => (b.dataset.was = b.checked ? "on" : "off")));
 // Choosing jobs yourself: Run doesn't tailor; "Tailor ticked jobs" does, for the ticked ones only
 const CHOSEN_STAGES = ["tailor", "cover"];
@@ -748,7 +777,7 @@ async function loadChoose() {
         j.score_keywords ? el("div", { style: "margin-top:4px" }, el("b", {}, "Matches: "), j.score_keywords) : ""));
   }));
   $("#choose-empty").textContent = chooseJobs.length ? "" : view === "skipped" ? "No skipped jobs."
-    : unscoredNote() || "Nothing to choose from yet. Run the Discover, Enrich and Score steps above first.";
+    : unscoredNote() || "Nothing to choose from yet. Run the Discover, Get full ads and Score steps above first.";
   chooseCounts();
 }
 $("#choose-view").addEventListener("change", loadChoose);
@@ -957,7 +986,7 @@ function tailorHelp(j) {
   const left = 5 - j.tailor_attempts;
   lines.push("", left > 0 ? "Tried " + j.tailor_attempts + " of 5 times; it's tried again on the next run."
                           : "Tried 5 times; it won't be tried again automatically.",
-             "Try again retries it now (with the Strictness set on Find jobs; lenient lets more through).",
+             "Try again retries it now (with the Checks set on Find jobs; lenient lets more through).",
              "More ways to get it tailored: Find jobs → What the log means → Getting more jobs tailored.");
   return lines.join("\n");
 }

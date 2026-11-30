@@ -744,3 +744,22 @@ def test_a_flagged_job_shows_its_note_and_can_be_cleared(client, tmp_path):
     [job] = client.get("/api/jobs?view=ready").json()
     assert job["tailor_status"] == "approved" and job["tailor_issues"] is None
     assert client.post("/api/jobs/flag-checked", json={"url": url}).status_code == 404
+
+
+def test_new_profile_shows_examples_as_hints_and_saves(client):
+    """The template's examples (YOUR_PREFERRED_NAME, Company A, 123 Main St...) used to fill a new profile as
+    values, and saving refused them until each was deleted by hand. They're now empty boxes with hints."""
+    data = client.get("/api/profile").json()
+    p = data["profile"]
+    assert p["personal"]["preferred_name"] == "" and p["personal"]["address"] == ""
+    assert p["resume_facts"]["preserved_companies"] == [] and p["resume_facts"]["preserved_school"] == ""
+    assert p["compensation"]["salary_range_min"] == "" and p["personal"]["postal_code"] == ""
+    assert data["hints"]["personal.address"] == "123 Main St"
+    assert data["hints"]["resume_facts.preserved_companies"] == "Company A, Company B"
+    assert "personal.password" not in data["hints"]
+    p["personal"].update(full_name="Sam Taylor", email="sam@example.com", phone="0400 000 000")
+    assert client.post("/api/profile", json=p).status_code == 200
+    # a saved profile keeps its own numbers
+    p["compensation"]["salary_range_min"] = "110000"
+    client.post("/api/profile", json=p)
+    assert client.get("/api/profile").json()["profile"]["compensation"]["salary_range_min"] == "110000"
