@@ -5,6 +5,7 @@ import io
 import json
 import sys
 import tarfile
+from pathlib import Path
 
 import pytest
 
@@ -54,7 +55,7 @@ def test_codex_installs_into_the_apps_folder_and_is_found(app_dir, monkeypatch):
     path = agent_setup.install_codex()
     assert path == app_dir / "tools" / "codex" / "1.2.3" / "bin" / exe and path.exists()
     assert agent_setup.codex_bin_dir() == path.parent
-    assert config.agent_cli("codex") == str(path)
+    assert Path(config.agent_cli("codex")).resolve().as_posix().lower() == path.resolve().as_posix().lower()
 
 
 def test_a_download_that_fails_its_checksum_is_not_used(app_dir, monkeypatch):
@@ -82,7 +83,7 @@ def test_claude_uses_the_manifest_checksum_and_runs_its_own_install(app_dir, mon
     ran = []
     monkeypatch.setattr(agent_setup, "_run", lambda cmd, env=None, cwd=None: ran.append(cmd))
     monkeypatch.setattr(config, "agent_cli", lambda n: "/home/me/.local/bin/claude")
-    assert str(agent_setup.install_claude()) == "/home/me/.local/bin/claude"
+    assert agent_setup.install_claude() == Path("/home/me/.local/bin/claude")
     assert ran and ran[0][1] == "install"
     assert not list((app_dir / "tools" / "downloads").glob("claude-*"))  # the downloaded copy is removed
 
