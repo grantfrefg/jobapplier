@@ -8,6 +8,8 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-01
+
 ### Fixed
 - **Jobs from other countries in a Sydney search.** Every job with "remote" in its location was kept, so global
   employers' "Remote - Poland" or "Remote, United States" jobs showed up. A remote job is now kept only when it
