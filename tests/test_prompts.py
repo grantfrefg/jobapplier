@@ -212,3 +212,39 @@ def test_citizens_can_obtain_a_clearance_and_the_scorer_is_told():
     assert 'accepts "hold or be able to obtain" a clearance is NOT a dealbreaker' in scorer.score_prompt(market.AU)
     uk = scorer.score_prompt(market.UK)
     assert "BPSS" in uk and "for an Australian citizen" not in uk
+
+
+def test_agent_answers_demographics_and_notice_from_the_profile():
+    """Claude Code answered gender 'Prefer not to say' though the profile said Man, and took the notice
+    period from the cover letter; it also pressed keys that landed where the candidate had clicked."""
+    profile = {**PROFILE, "availability": {"willing_to_relocate": "No", "notice_period": "2 weeks",
+                                           "earliest_start_date": "Immediately"},
+               "personal": {**PROFILE["personal"], "email": "j@example.com", "phone": "0400 000 000"},
+               "eeo_voluntary": {"gender": "Man", "pronouns": "He/him", "race_ethnicity": ""}}
+    summary = apply_prompt._build_profile_summary(profile)
+    assert "Notice period: 2 weeks" in summary
+    assert "Gender: Man" in summary and "Pronouns: He/him" in summary
+    assert "Race/ethnicity: Prefer not to say" in summary  # left empty
+    rules = apply_prompt._build_screening_section(profile)
+    assert "exactly the profile's" in rules and "for everything" not in rules
+    assert "never the cover letter" in rules
+
+
+def test_agent_uploads_from_its_own_folder_and_keeps_its_hands_off_the_keyboard(tmp_path, monkeypatch):
+    from applypilot import config
+    from applypilot.apply import prompt
+    resume = tmp_path / "tailored.pdf"
+    resume.write_bytes(b"%PDF-1.4")
+    monkeypatch.setattr(config, "load_profile", lambda: {**PROFILE, "personal": {
+        **PROFILE["personal"], "email": "j@example.com", "phone": "0400000000"}})
+    monkeypatch.setattr(config, "load_search_config", lambda: {})
+    monkeypatch.setattr("applypilot.own_docs.documents", lambda job: {
+        "resume": {"file": resume, "text": "x"}, "cover": {"file": None, "text": ""}})
+    worker = tmp_path / "worker-0"
+    worker.mkdir()
+    text = prompt.build_prompt({"url": "https://jobs.example/1", "title": "Data Scientist", "site": "x",
+                                "application_url": "https://jobs.example/1/apply", "fit_score": 8},
+                               tailored_resume="x", upload_dir=worker)
+    uploads = list(worker.glob("*.pdf"))
+    assert uploads and str(uploads[0]) in text
+    assert "THE CANDIDATE CAN USE THIS BROWSER TOO" in text and "Never use browser_press_key" in text

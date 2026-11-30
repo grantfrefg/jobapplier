@@ -894,6 +894,12 @@ async function pollPipeline() {
   $("#rerun-all").disabled = t.running;
   $("#pipeline-state").replaceChildren(t.running ? el("span", { class: "spinner" }) : "",
     t.running ? "Running: " + t.label : t.label ? (t.returncode === 0 ? "Finished" : "Stopped (exit " + t.returncode + ")") : "");
+  // Typing in the window while Claude Code / Codex works sends its key presses to the wrong place
+  const agent = t.running && /^Apply \((Claude Code|Codex)\)/.exec(t.label || "");
+  $("#agent-hint").style.display = agent ? "" : "none";
+  if (agent) $("#agent-hint").textContent = agent[1] + " is filling in the form in the Chrome window. Please don't " +
+    "type or click in that window until the log says it's ready: your clicks move where its typing goes. To take " +
+    "over instead, press Stop and finish the form yourself.";
   const log = $("#pipeline-log");
   if (t.log.length !== lastLogLen) {
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -1383,8 +1389,8 @@ async function startApply(url) {
   await guarded(async () => {
     const r = await post("/api/apply", { url });
     if (r.mode === "claude_code" || r.mode === "codex") {
-      toast((r.mode === "codex" ? "Codex" : "Claude Code") + " is filling it in. When the log says it's ready, check " +
-            "the Chrome window, submit it yourself, close the window, then choose More… → I applied myself.");
+      toast((r.mode === "codex" ? "Codex" : "Claude Code") + " is filling it in: don't type in its Chrome window until " +
+            "the log says it's ready. Then check it, submit it yourself, close the window, and choose More… → I applied myself.");
       showTab("find"); pollPipeline();
     } else { pollApply(); }
   });
@@ -1436,7 +1442,10 @@ async function pollApply() {
   const jobName = job ? (job.title || "") + (job.site ? " at " + job.site : "") : "";
   let title = "Pick a job below and press Apply", sub = "";
   const forJob = jobName ? ": " + jobName : "";
-  if (s.state === "filling") { title = "Filling in the form" + forJob + "…"; sub = "Watch the browser."; }
+  if (s.state === "filling") {
+    title = "Filling in the form" + forJob + "…";
+    sub = "Watch the browser, but wait until it asks you before typing or clicking in it.";
+  }
   else if (s.state === "closing") { title = "Closing the browser…"; sub = jobName; }
   else if (s.state === "waiting") {
     title = "Your turn: review and submit" + forJob;

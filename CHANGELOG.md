@@ -23,6 +23,17 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 - **Claude Code / Codex browser:** the window was 1024×768, but the agents set a 1280×900 page inside it, so
   part of each form sat outside the window and their work looked cropped and jumpy. The window now opens at
   1280×900 (shrunk to fit a smaller screen) and the page is the window's real size.
+- **Claude Code / Codex when you use the browser too:** typing or clicking in the window while the agent worked
+  sent its key presses to the wrong place (one changed someone's gender and pronoun answers). The agent no longer
+  uses key presses to pick options or move between fields (it clicks options by their text), checks a field's
+  current value before changing it, and leaves answers you typed alone. While it works, Find jobs says not to type
+  in that window and that Stop lets you take over.
+- **Claude Code / Codex answers:** demographic questions now use your profile's answers (they were always
+  "Prefer not to say", even when the profile said otherwise); the profile has a new **Pronouns** choice; the notice
+  period comes from your profile (it was once taken from the cover letter).
+- **Claude Code / Codex uploads:** the resume and cover letter are now put in the agent's own folder, the only
+  place its browser helper can upload from (it used to have to copy them there itself).
+- The agent's final message was written to its log twice.
 
 ## [0.20.0] - 2026-11-30
 

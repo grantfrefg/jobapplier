@@ -206,3 +206,5 @@
                 border-radius: 8px; }
   .agent-step .btn { margin-top: 6px; }
   .agent-step small.help { display: block; word-break: break-word; }
+  .hands-off { flex-basis: 100%; margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; font-size: 14px;
+               background: var(--warn-bg); color: var(--warn); }
