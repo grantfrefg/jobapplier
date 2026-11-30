@@ -411,6 +411,15 @@ def login(
     console.print("[green]Logins saved.[/green] The apply engine will use them.")
 
 
+@app.command("agent-setup", hidden=True)
+def agent_setup_cmd(step: str = typer.Argument(..., help="claude, codex or browser-control")) -> None:
+    """Install Claude Code or Codex, or browser control for them (Setup's buttons run this)."""
+    from applypilot import config
+    from applypilot.agent_setup import main as setup_main
+    config.ensure_dirs()
+    raise typer.Exit(code=setup_main(step))
+
+
 @app.command()
 def locate(
     min_score: int = typer.Option(7, "--min-score", help="Only jobs scoring at least this."),
@@ -510,7 +519,6 @@ def dashboard() -> None:
 @app.command()
 def doctor() -> None:
     """Check your setup and diagnose missing requirements."""
-    import shutil
     from applypilot.config import (
         load_env, PROFILE_PATH, RESUME_PATH, RESUME_PDF_PATH,
         SEARCH_CONFIG_PATH, get_chrome_path,
@@ -601,13 +609,14 @@ def doctor() -> None:
             results.append(("Chrome/Chromium", fail_mark,
                             "Install Chrome or set CHROME_PATH env var (needed for auto-apply)"))
 
-        # Node.js / npx (for Playwright MCP)
-        npx_bin = shutil.which("npx")
-        if npx_bin:
-            results.append(("Node.js (npx)", ok_mark, npx_bin))
+        # Browser control (Playwright MCP): Setup's copy on Playwright's Node.js, or npx
+        from applypilot.agent_setup import mcp_command
+        mcp = mcp_command()
+        if mcp:
+            results.append(("Browser control (Playwright MCP)", ok_mark, mcp[0]))
         else:
-            results.append(("Node.js (npx)", fail_mark,
-                            "Install Node.js 18+ from nodejs.org (needed for auto-apply)"))
+            results.append(("Browser control (Playwright MCP)", fail_mark,
+                            "Setup → AI and applying → Set up browser control (or install Node.js)"))
 
     # CapSolver (optional)
     capsolver = os.environ.get("CAPSOLVER_API_KEY")

@@ -11,6 +11,7 @@ import logging
 import os
 import platform
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -65,24 +66,23 @@ if platform.system() != "Windows" and threading.current_thread() is threading.ma
 # MCP config
 # ---------------------------------------------------------------------------
 
+def _playwright_mcp(cdp_port: int) -> tuple[str, list[str]]:
+    """Command and arguments for Playwright's MCP server on this worker's browser: the copy Setup
+    installed on Playwright's own Node.js (no Node.js needed), else npx."""
+    from applypilot.agent_setup import MCP_PACKAGE, mcp_command
+    command, lead = mcp_command() or ("npx", [MCP_PACKAGE])
+    return command, [*lead, f"--cdp-endpoint=http://localhost:{cdp_port}",
+                     f"--viewport-size={config.DEFAULTS['viewport']}"]
+
+
 def _make_mcp_config(cdp_port: int) -> dict:
     """Build MCP config dict for a specific CDP port."""
-    return {
-        "mcpServers": {
-            "playwright": {
-                "command": "npx",
-                "args": [
-                    "@playwright/mcp@latest",
-                    f"--cdp-endpoint=http://localhost:{cdp_port}",
-                    f"--viewport-size={config.DEFAULTS['viewport']}",
-                ],
-            },
-            "gmail": {
-                "command": "npx",
-                "args": ["-y", "@gongrzhe/server-gmail-autoauth-mcp"],
-            },
-        }
-    }
+    command, args = _playwright_mcp(cdp_port)
+    servers = {"playwright": {"command": command, "args": args}}
+    config.extend_tool_path()
+    if shutil.which("npx"):  # the Gmail helper (email codes) needs Node.js installed; skipped without it
+        servers["gmail"] = {"command": "npx", "args": ["-y", "@gongrzhe/server-gmail-autoauth-mcp"]}
+    return {"mcpServers": servers}
 
 
 # ---------------------------------------------------------------------------
@@ -545,8 +545,8 @@ def codex_command(port: int, last_message: Path, model: str = "") -> list[str]:
     stops to ask for approval, since nobody is watching the terminal.
     """
     # TOML literal strings ('...'): no double quotes to survive npm's .cmd wrapper on Windows
-    mcp_args = "[" + ", ".join(f"'{a}'" for a in ("@playwright/mcp@latest", f"--cdp-endpoint=http://localhost:{port}",
-                                                  f"--viewport-size={config.DEFAULTS['viewport']}")) + "]"
+    mcp_command, mcp_list = _playwright_mcp(port)
+    mcp_args = "[" + ", ".join(f"'{a}'" for a in mcp_list) + "]"
     cmd = [
         config.agent_cli("codex") or "codex", "exec",
         "--json",                     # one JSON event per line
@@ -554,7 +554,7 @@ def codex_command(port: int, last_message: Path, model: str = "") -> list[str]:
         "--ephemeral",                # no saved session files
         "--sandbox", "read-only",
         "-c", "approval_policy='never'",
-        "-c", "mcp_servers.playwright.command='npx'",
+        "-c", f"mcp_servers.playwright.command='{mcp_command}'",
         "-c", f"mcp_servers.playwright.args={mcp_args}",
         "--output-last-message", str(last_message),
     ]
@@ -636,7 +636,8 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
             text_parts.append(last_message.read_text(encoding="utf-8", errors="replace"))
         output = "\n".join(text_parts)
         if "RESULT:" not in output and "401 Unauthorized" in output:
-            add_event(f"[W{worker_id}] Codex isn't signed in: run 'codex login' (or set OPENAI_API_KEY)")
+            add_event(f"[W{worker_id}] Codex isn't signed in: press Sign in under Setup → AI and applying "
+                      "(or run 'codex login')")
             update_state(worker_id, status="failed", last_action="Codex not signed in")
             return "failed:codex_not_signed_in", int((time.time() - start) * 1000)
         return _outcome(output, job, worker_id, start, "codex")

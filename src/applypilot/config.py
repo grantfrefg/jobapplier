@@ -470,7 +470,9 @@ def _tool_dirs() -> list[Path]:
     else:
         dirs += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
     dirs += sorted((home / ".nvm/versions/node").glob("*/bin"), reverse=True)  # nvm: newest Node first
-    return dirs
+    from applypilot.agent_setup import codex_bin_dir  # Codex installed by Setup's button, in the app's folder
+    codex = codex_bin_dir()
+    return ([codex] if codex else []) + dirs
 
 
 def extend_tool_path() -> None:
@@ -572,9 +574,9 @@ def check_tier(required: int, feature: str) -> None:
             missing.append("Playwright — run [bold]pip install playwright && playwright install chromium[/bold]")
     elif required >= 3:
         if get_execution_engine() == ENGINE_CODEX and not agent_cli("codex"):
-            missing.append("Codex CLI — run [bold]npm install -g @openai/codex[/bold], then [bold]codex login[/bold]")
+            missing.append("Codex — Setup → AI and applying → Install Codex, then Sign in")
         elif get_execution_engine() == ENGINE_CLAUDE_CODE and not agent_cli("claude"):
-            missing.append("Claude Code CLI — install from [bold]https://claude.ai/code[/bold]")
+            missing.append("Claude Code — Setup → AI and applying → Install Claude Code, then Sign in")
         try:
             get_chrome_path()
         except FileNotFoundError:

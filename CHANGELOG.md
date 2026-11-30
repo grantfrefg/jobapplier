@@ -8,6 +8,28 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-11-30
+
+### Added
+- **Claude Code and Codex without a terminal.** Choosing *Paid: Claude Code* or *Paid: Codex* in Setup → AI and
+  applying now shows three steps with a button each, instead of "install Node.js, then npm install -g ..., then
+  sign in" in a terminal:
+  1. **Install.** Claude Code comes from downloads.claude.ai, the same steps as Anthropic's installer (the
+     binary for this computer, checked against the published SHA-256, then its own `install`). Codex comes
+     from releases.openai.com, the package OpenAI's installer uses, checked the same way, and kept in
+     Jobapplier's own folder. A download that doesn't match its checksum is never used.
+  2. **Sign in.** Runs `claude auth login` / `codex login`, which open your browser on the Claude or ChatGPT
+     login page; the step ticks itself once you've approved. A "Didn't open?" link appears if the program gives
+     one, and if sign-in doesn't finish, "Sign in in a terminal window instead" opens one with the command
+     already running.
+  3. **Browser control.** Playwright's MCP server (how the agents drive the browser) now runs on the Node.js
+     that already ships inside the app's browser driver, so Node.js doesn't need installing. npm (checked
+     against the registry's sha512) installs it into Jobapplier's folder.
+  The ChatGPT / Claude subscription choices for the AI use the same Install and Sign in steps. The Guide, the
+  checklist ("installed and browser control set up") and `applypilot doctor` say so, and the error messages
+  point to the buttons instead of commands. With Node.js installed, the Gmail helper still runs as before;
+  without it, it's left out.
+
 ## [0.19.0] - 2026-11-30
 
 ### Changed

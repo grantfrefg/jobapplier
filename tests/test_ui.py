@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import time
 
 import pytest
@@ -764,3 +765,40 @@ def test_new_profile_shows_examples_as_hints_and_saves(client):
     p["compensation"]["salary_range_min"] = "110000"
     client.post("/api/profile", json=p)
     assert client.get("/api/profile").json()["profile"]["compensation"]["salary_range_min"] == "110000"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake CLI is a shell script")
+def test_agent_setup_sign_in_with_buttons(client, tmp_path, monkeypatch):
+    """Setup's Sign in starts the CLI's own sign-in and shows its link; status comes from the CLI."""
+    fake = tmp_path / "codex"
+    state = tmp_path / "signed-in"
+    fake.write_text(f"""#!/bin/sh
+if [ "$1 $2" = "login status" ]; then
+  if [ -f "{state}" ]; then echo "Logged in using ChatGPT"; exit 0; fi
+  echo "Not logged in"; exit 1
+fi
+if [ "$1" = "login" ]; then
+  echo "Starting local login server on http://localhost:1455."
+  echo "If your browser did not open, navigate to this URL to authenticate:"
+  echo "https://auth.openai.com/oauth/authorize?client_id=abc&state=xyz"
+  touch "{state}"; sleep 1; exit 0
+fi
+""")
+    fake.chmod(0o755)
+    monkeypatch.setattr(config, "agent_cli", lambda name: str(fake) if name == "codex" else None)
+    s = client.get("/api/agent-setup").json()
+    assert s["codex"]["path"] == str(fake) and s["codex"]["signed_in"] is False
+    assert s["claude"]["path"] is None and s["claude"]["signed_in"] is None
+    r = client.post("/api/agent-setup/login", json={"cli": "codex"}).json()
+    assert r["login"]["running"] is True
+    for _ in range(50):
+        login = client.get("/api/agent-setup").json()["codex"]["login"]
+        if login["url"]:
+            break
+        time.sleep(0.1)
+    assert login["url"].startswith("https://auth.openai.com/oauth/authorize")
+    time.sleep(1.2)
+    s = client.get("/api/agent-setup").json()
+    assert s["codex"]["signed_in"] is True and s["codex"]["login"]["running"] is False
+    assert client.post("/api/agent-setup/login", json={"cli": "claude"}).status_code == 400  # not installed
+    assert client.post("/api/agent-setup/install", json={"step": "rm -rf"}).status_code == 400
