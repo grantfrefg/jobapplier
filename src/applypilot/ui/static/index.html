@@ -24,7 +24,8 @@
 <section class="tab active" id="tab-setup">
   <div class="card" style="margin-bottom:16px">
     <h2>Checklist</h2>
-    <p class="sub">Everything is saved on this computer, in <code id="data-dir"></code>.</p>
+    <details class="data-folder sub"><summary>Everything is saved on this computer (show the folder)</summary>
+      <code id="data-dir"></code></details>
     <p class="sub">New here? The <a href="#" data-goto="guide" style="color:var(--accent)">Guide</a> walks through
       setting up, finding jobs and applying, step by step.</p>
     <ul class="checklist" id="checklist"></ul>
@@ -392,7 +393,7 @@
         <dt>Running a step again</dt>
         <dd>Each step skips jobs it has already done. <b>Run a step again for jobs already done</b> (under Run)
           repeats one step for every job not applied to yet; steps after Score only take jobs at or above the
-          Minimum score. For a single job, use <b>Run again…</b> on its row on the Apply tab. What a job has is kept
+          Minimum score. For a single job, use <b>More…</b> on its row on the Apply tab. What a job has is kept
           until the new version is ready: a failed re-score keeps the old score, and a cover letter that fails its
           checks keeps the old letter. <i>Fact-check again</i> is the AI review from step 4 on the documents the job
           has now (1 request); a job it flags keeps its documents and says what was found, so you can Redo it or
@@ -419,11 +420,11 @@
           more senior title), or a draft broke a fixed rule (a missing section, a skill or employer that isn't in
           your resume). The last draft is kept so you can fix it, not lost. On the Apply tab it shows
           <span class="badge bad">⚠ Check before applying</span> with what was found; Apply asks you to confirm.
-          Fix it with <b>edit resume</b> / <b>edit cover letter</b> or <b>Redo</b>, then <b>Fact-check again</b>
+          Fix it with <b>edit resume</b> / <b>edit cover letter</b> or <b>More… → Write new documents</b>, then <b>Fact-check again</b>
           (Run again), or press <b>I've checked it</b> if what's flagged is actually true. Common when a job asks
           for more than your resume shows.</dd>
         <dt>[FAILED_JUDGE] / [FAILED_VALIDATION]</dt>
-        <dd>The same, for a job you pressed <b>Redo</b> on: its new drafts didn't pass, so it keeps the documents
+        <dd>The same, for a job you pressed <b>More… → Write new documents</b> on: its new drafts didn't pass, so it keeps the documents
           that did (a flagged draft never replaces checked ones). The line after it says what was wrong.</dd>
         <dt>[ERROR]</dt>
         <dd>A request failed (network, or the AI's reply couldn't be read).</dd>
@@ -475,6 +476,7 @@
         <a href="#" data-tick="none">none</a></span>
       <button class="btn" id="tailor-chosen" disabled>Tailor ticked jobs</button>
       <button class="btn secondary" id="skip-chosen" disabled>Skip ticked</button>
+      <span class="muted" id="choose-hint"></span>
     </div>
     <div class="table-wrap" style="margin-top:10px">
       <table><thead><tr><th></th><th>Score</th><th>Job</th><th>Why this score</th></tr></thead>
@@ -517,8 +519,12 @@
         <option value="score">Sort: best fit</option><option value="kind">Sort: job type</option>
         <option value="newest">Sort: newest</option><option value="applicants">Sort: fewest applicants</option></select>
       <button class="btn secondary" id="refresh-jobs">Refresh</button>
-      <button class="btn secondary" id="locate-jobs" title="Open each ready job in the browser and note where its application is (Greenhouse, Workday, SEEK...) and whether it needs an account. No AI requests.">Check where to apply</button>
-      <button class="btn secondary" id="redo-all" title="Rewrite every resume and cover letter not yet sent, with the current prompts and site preference (LinkedIn > Indeed > Jora)">Redo all documents</button>
+      <select id="jobs-more" class="more-menu" aria-label="More actions for all jobs">
+        <option value="">More…</option>
+        <option value="locate" title="Open each ready job in the browser and note where its application is (Greenhouse, Workday, SEEK...) and whether it needs an account. No AI requests.">Check where each job applies</option>
+        <option value="redo" title="Rewrite every resume and cover letter not yet sent, with the current prompts and site preference (LinkedIn > Indeed > Jora)">Write new documents for every job</option></select>
+      <button class="btn secondary" id="locate-jobs" hidden>Check where to apply</button>
+      <button class="btn secondary" id="redo-all" hidden>Redo all documents</button>
     </div>
     <details class="log-help"><summary>How to use this tab</summary>
       <dl>
@@ -547,7 +553,7 @@
         <dt>Applying yourself instead</dt>
         <dd>You don't have to use the Apply button. Click the job title to open the ad in your usual browser,
           download the <b>Resume</b> and <b>Cover letter</b> from this list (or copy text from them), and apply and
-          submit everything yourself. Then press <b>Mark applied</b> so the job moves to <i>Applied</i> and isn't
+          submit everything yourself. Then choose <b>More… → I applied myself</b> so the job moves to <i>Applied</i> and isn't
           offered again. The same PDFs for the job you're applying to are also in the <code>Jobapplier uploads</code>
           folder in your home folder.</dd>
         <dt>Using your own resume or cover letter</dt>
@@ -557,17 +563,17 @@
           tailoring, and its ATS score checks your file. It also works for a job whose drafts were rejected: give
           it your resume and it's ready to apply. <b>use generated</b> switches back. Your files are kept in the
           <code>own_documents</code> folder inside <code>.applypilot</code>.</dd>
-        <dt>Run again…</dt>
+        <dt>More…</dt>
         <dd>Repeats one step for that job: get the ad again, score again, write just the cover letter again,
           fact-check the documents again, make the PDFs again, or redo the ATS check. The confirmation says how many
-          AI requests it uses. To rewrite the resume and letter together, use <b>Redo</b>.</dd>
+          AI requests it uses. To rewrite the resume and letter together, use <b>More… → Write new documents</b>.</dd>
         <dt>Edit and Reads human</dt>
         <dd><b>edit resume</b> / <b>edit cover letter</b> under a job's documents opens the text: change it in your own
           words and the PDF is made again. The <b>Reads human</b> badge flags what may make the documents sound
           AI-written; hover it for details. See Guide → Sounding like you, not an AI.</dd>
         <dt>Redo and Try again</dt>
-        <dd><b>Redo</b> rewrites a job's resume and cover letter (for example after you update your resume or
-          profile); the old ones stay until the new ones pass the checks. <b>Redo all documents</b> does it for
+        <dd><b>More… → Write new documents</b> rewrites a job's resume and cover letter (for example after you update your resume or
+          profile); the old ones stay until the new ones pass the checks. <b>More… → Write new documents for every job</b> does it for
           every job you haven't applied to. Each costs about 2 AI requests per job.</dd>
       </dl>
     </details>
@@ -596,7 +602,7 @@
         <dt>Skills you don't have</dt>
         <dd>Hover also lists what the ad asks for that isn't in your resume. These don't lower the score and are
           never added: putting them in would be untrue. If you do have one, add it to your resume or your profile's
-          skills list, then <b>Redo</b>.</dd>
+          skills list, then <b>More… → Write new documents</b>.</dd>
       </dl>
     </details>
     <details class="log-help"><summary>What the recruiter screen means</summary>
@@ -610,15 +616,15 @@
         <dt>Not shown in the resume</dt>
         <dd>Hover the badge for the ad's must-haves the resume doesn't show. The screen never feeds back into
           tailoring, so nothing is invented to fill a gap: if you really have one, add it to your resume or profile,
-          then <b>Redo</b>. A citizenship or clearance requirement is listed when the resume doesn't state it, without
+          then <b>More… → Write new documents</b>. A citizenship or clearance requirement is listed when the resume doesn't state it, without
           lowering the score.</dd>
         <dt>Reading it</dt>
-        <dd>Employers' screeners vary (keyword ranking, an AI, a person skimming), so it's an estimate. "(old)" means
+        <dd>Employers' screeners vary (keyword ranking, an AI, a person skimming), so it's an estimate. "needs re-check" means
           the resume changed since: click the badge to screen it again.</dd>
       </dl>
     </details>
     <div class="table-wrap">
-      <table><thead><tr><th>Score</th><th>Job</th><th>Status</th><th>Documents</th><th>Checks</th><th></th></tr></thead>
+      <table id="jobs-table"><thead><tr><th>Score</th><th>Job</th><th>Status</th><th>Documents</th><th>Checks</th><th></th></tr></thead>
         <tbody id="jobs"></tbody></table>
     </div>
     <p class="muted" id="jobs-empty"></p>
@@ -747,7 +753,7 @@
       <li><b>Profiles started on an older version</b> may still hold the old template's example skills (Python,
         JavaScript, Docker, AWS…): remove any that aren't really yours, then tick <b>My skills list is accurate</b>.
         Until it's ticked, those examples are ignored so they can't end up on a resume by accident.</li>
-      <li><b>After changing it</b>, use <b>Redo</b> on jobs you haven't applied to (or <b>Redo all documents</b>) to
+      <li><b>After changing it</b>, use <b>More… → Write new documents</b> on jobs you haven't applied to (or <b>More… → Write new documents for every job</b>) to
         get resumes that use the new list. Hovering the ATS badge shows skills an ad wanted that you didn't list:
         if you do have one, add it here.</li>
     </ul>
@@ -820,7 +826,7 @@
     </ol>
     <p><b>With Claude Code or Codex:</b> press <b>Apply</b> and the agent fills in the application in its own Chrome
       window, page by page, then stops at the final Submit. When the Find jobs log says it's ready, check every page
-      in that window, click Submit yourself, close the window, and press <b>Mark applied</b> on the job. The job
+      in that window, click Submit yourself, close the window, and choose <b>More… → I applied myself</b> on the job. The job
       shows as <i>Saved for later</i> until you do.</p>
     <p><b>Employer accounts:</b> Workday, PageUp, iCIMS and similar sites need an account with each employer. The app
       types your email but never a password: sign up or sign in in the browser, then <b>Fill this page again</b>.
@@ -830,7 +836,7 @@
 
     <h3 id="g-yourself">Applying yourself instead</h3>
     <p>You never have to use the Apply button. Click the job title to open the ad in your usual browser, download the
-      <b>Resume</b> and <b>Cover letter</b> from the list, apply your own way, then press <b>Mark applied</b> so the
+      <b>Resume</b> and <b>Cover letter</b> from the list, apply your own way, then choose <b>More… → I applied myself</b> so the
       job moves to <i>Applied</i>.</p>
     <p>To send <b>your own</b> resume or letter for a job, use <b>use my own resume</b> / <b>use my own cover
       letter</b> under its documents (PDF or Word). Apply then uploads yours, and its ATS check reads your file.
@@ -838,11 +844,11 @@
 
     <h3 id="g-redo">Redo, Try again and Run again</h3>
     <ul>
-      <li><b>Redo</b> (on a job) rewrites its resume and cover letter, e.g. after you improve your resume or profile.
-        The old ones stay until the new ones pass the checks. <b>Redo all documents</b> does every job not yet
+      <li><b>More… → Write new documents</b> (on a job) rewrites its resume and cover letter, e.g. after you improve your resume or profile.
+        The old ones stay until the new ones pass the checks. <b>More… → Write new documents for every job</b> does every job not yet
         applied to.</li>
       <li><b>Try again</b> appears on a job whose drafts were rejected; it writes new ones now.</li>
-      <li><b>Run again…</b> (menu on a job) repeats one step for that job: get the ad again, score again, write just
+      <li><b>More…</b> (menu on a job) repeats one step for that job: get the ad again, score again, write just
         the cover letter again, fact-check the documents again, remake the PDFs, or redo the ATS check.</li>
       <li><b>Run a step again for jobs already done</b> (on Find jobs, under Run) does the same for every job not
         applied to yet. <i>Discover: retry the searches that failed</i> repeats only the searches a job board
@@ -915,7 +921,7 @@
         own words and the PDF is made again, with the ATS and Reads human checks. One sentence that only you would
         write often does more than any setting. Your edits aren't fact-checked, so keep them true.</li>
     </ul>
-    <p>Settings apply to documents written from then on; use <b>Redo</b> for ones you already have.</p>
+    <p>Settings apply to documents written from then on; use <b>More… → Write new documents</b> for ones you already have.</p>
 
     <h3 id="g-ats">The ATS score</h3>
     <p>Most employers put applications through an applicant tracking system (Workday, SuccessFactors, PageUp,
@@ -989,7 +995,7 @@
       <dt>A job shows "No documents"</dt>
       <dd>Its drafts failed the fact checks. See <a href="#g-more">Getting more jobs tailored</a>.</dd>
       <dt>"Ready, but the fact-check flagged it"</dt>
-      <dd>A fact-check run again found a problem. Hover the status to read it, then <b>Redo</b> the job or apply with
+      <dd>A fact-check run again found a problem. Hover the status to read it, then <b>More… → Write new documents</b> the job or apply with
         the documents as they are.</dd>
       <dt>The browser doesn't open, or opens and closes</dt>
       <dd>Setup → Browser → <b>Test browser</b>; if that fails, <b>Install browser</b>. Close the <i>Log in to

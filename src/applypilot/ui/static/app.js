@@ -186,7 +186,16 @@ async function refreshStatus() {
   $("#stats").replaceChildren(...[
     ["Found", s.total], ["Scored", s.scored], ["Tailored", s.tailored],
     ["Cover letters", s.with_cover_letter], ["Ready", s.ready_to_apply], ["Applied", s.applied],
-  ].map(([l, v]) => el("div", { class: "stat" }, el("b", {}, String(v)), el("span", {}, l))));
+  ].map(([l, v]) => {
+    // Each tile opens the list it counts
+    const [tab, view] = { Found: ["apply", "all"], Scored: ["find", ""], Tailored: ["apply", "all"],
+                          "Cover letters": ["apply", "all"], Ready: ["apply", "ready"], Applied: ["apply", "applied"] }[l];
+    return el("button", { type: "button", class: "stat", title: "Show these jobs", onclick: () => {
+      if (view) $("#job-view").value = view;
+      showTab(tab);
+      if (tab === "find") $("#choose-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    } }, el("b", {}, String(v)), el("span", {}, l));
+  }));
 }
 
 // ---------- setup: settings ----------
@@ -561,6 +570,7 @@ async function loadProfile() {
       skills.replaceChildren(...skillBoxes(ind.pick.value, currentSkills(), options, numbers));
     });
   }
+  shortenHelp($("#tab-setup"));
 }
 const saveProfile = () => guarded(async () => {
   const out = {};
@@ -796,7 +806,8 @@ async function pollPipeline() {
   const log = $("#pipeline-log");
   if (t.log.length !== lastLogLen) {
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.textContent = t.log.join("\n") || "Nothing has run yet.";
+    log.textContent = t.log.join("\n") || "Nothing has run yet. Press Run and the progress shows here.";
+    log.classList.toggle("idle", !t.log.length && !t.running);
     if (atBottom) log.scrollTop = log.scrollHeight;
     lastLogLen = t.log.length;
   }
@@ -817,6 +828,7 @@ function chooseCounts() {
   t.textContent = n ? "Tailor ticked jobs (" + n + ")" : "Tailor ticked jobs";
   t.disabled = !n || (lastTask && lastTask.running);
   t.title = n ? "About " + 2 * n + " AI requests" : "";
+  $("#choose-hint").textContent = n || !chooseJobs.length ? "" : "Tick jobs below to tailor them";
   $("#skip-chosen").textContent = skipped ? "Put back ticked" : "Skip ticked";
   $("#skip-chosen").disabled = !n;
 }
@@ -882,6 +894,15 @@ $("#skip-chosen").addEventListener("click", () => guarded(async () => {
 }));
 
 // ---------- apply ----------
+// The status as a coloured badge, with any detail (why it failed) underneath
+function statusCell(text, j) {
+  const [head, ...rest] = text.split(": ");
+  const tone = j.applied_at ? "ok" : /^Failed|^No documents/.test(text) ? "bad"
+    : isFlagged(j) || j.apply_status === "manual" ? "warn" : j.tailored && !j.duplicate_of ? "ok" : "";
+  const short = isFlagged(j) && !j.applied_at && !j.apply_status ? "Check first" : head;
+  return el("span", {}, el("span", { class: "status-badge " + tone }, short),
+    rest.length || short !== head ? el("span", { class: "status-detail" }, short !== head ? text : rest.join(": ")) : "");
+}
 const ACCOUNT_LABEL = { no: "no account", board: "job board login", yes: "account needed", unknown: "not sure" };
 const ACCOUNT_HELP = {
   no: "Fill in and submit, no sign-in.",
@@ -951,7 +972,7 @@ function screenBadge(j) {
   lines.push((s.own ? "Your own resume for this job: " : "Tailored resume: ") + t.score + "/10 (" + SCREEN_VERDICT[t.verdict] + ")");
   const lost = s.lost || [];
   if (s.dropped) lines.push("", "⚠ The tailored resume screens " + (b.score - t.score) + " points lower than your " +
-    "base resume: tailoring may have dropped something. Compare the two, or Redo with Tailoring style = light " +
+    "base resume: tailoring may have dropped something. Compare the two, or More… → Write new documents with Tailoring style = light " +
     "touch (it keeps your own bullets).");
   else if (b && t.score < b.score) lines.push("", "1 point lower than your base resume: within a screen's normal " +
     "variation.");
@@ -963,7 +984,7 @@ function screenBadge(j) {
   if (t.noticed.length) lines.push("", "A recruiter would notice:", ...t.noticed.map((x) => "- " + x));
   if (s.stale) lines.push("", "The resume changed since this screen: click to screen it again.");
   else lines.push("", "Click to screen it again (two AI requests).");
-  const label = "Screen " + (b ? b.score + " → " : "") + t.score + (s.dropped ? " ⚠" : "") + (s.stale ? " (old)" : "");
+  const label = "Screen " + (b ? b.score + " → " : "") + t.score + (s.dropped ? " ⚠" : "") + (s.stale ? " · needs re-check" : "");
   return el("span", { class: "badge " + (t.verdict === "advance" && !s.stale && !s.dropped ? "ok" : "warn"),
     title: lines.join("\n"),
     style: "cursor:pointer", onclick: () => runScreen(j) }, label);
@@ -987,7 +1008,7 @@ function isFlagged(j) {
 function flagHelp(j) {
   return ["Check before applying. The fact-check found:", "", j.tailor_issues || "(no details)", "",
     "The documents are kept so you can fix them: \"edit resume\" / \"edit cover letter\" to change what's wrong, " +
-    "or Redo for a new draft. Then \"Fact-check again\" (Run again), or \"I've checked it\" if it's actually true."
+    "or More… → Write new documents for a new draft. Then More… → \"Fact-check again\", or \"I've checked it\" if it's actually true."
   ].join("\n");
 }
 function flagBadge(j) {
@@ -1005,7 +1026,7 @@ function humanBadge(h) {
   const lines = ["Reads human: a check for what makes a resume or letter sound AI-written (no AI used)."];
   if (h.own_words != null) lines.push("", h.own_words + "% of the resume's bullets are in your own words.");
   if (h.issues.length) lines.push("", "To look at:", ...h.issues.map((i) => "- " + i),
-    "", "Fix: Edit the text, Redo with Tailoring style = light touch, or add Your writing in Setup.");
+    "", "Fix: Edit the text, More… → Write new documents with Tailoring style = light touch, or add Your writing in Setup.");
   else lines.push("", "Nothing stands out.");
   return el("span", { class: "badge " + (h.issues.length ? "warn" : "ok"), title: lines.join("\n"),
     style: "cursor:help" }, h.issues.length ? "Reads human: " + h.issues.length + " to look at" : "Reads human");
@@ -1108,35 +1129,37 @@ async function loadJobs() {
         startApply(j.url);
       } }, "Apply"));
     }
-    if (j.tailored && !j.applied_at && !j.duplicate_of) {
-      actions.push(" ", el("button", { class: "btn secondary", disabled: busy && applyState.job && applyState.job.url === j.url,
-        title: "You applied to this one yourself (outside the app's browser): move it to Applied",
-        onclick: () => confirm("Mark \"" + (j.title || "this job") + "\" as applied?") && guarded(async () => {
+    // Apply is the one main button; everything else is in one "More…" menu (Mark applied, Redo, Run again
+    // and Reset used to sit side by side and were hard to tell apart)
+    const more = [];  // [label, title, action]
+    if (j.tailored && !j.applied_at && !j.duplicate_of && !(busy && applyState.job && applyState.job.url === j.url)) {
+      more.push(["I applied myself", "You applied to this one yourself (outside the app's browser): move it to Applied",
+        () => confirm("Mark \"" + (j.title || "this job") + "\" as applied?") && guarded(async () => {
           await post("/api/jobs/mark-applied", { url: j.url }); loadJobs(); refreshStatus();
-        }, "Marked as applied") }, "Mark applied"));
+        }, "Marked as applied")]);
     }
     if (j.apply_account === "yes" && !j.applied_at && j.apply_site_url) {
-      actions.push(" ", el("button", { class: "btn secondary", title: "Open this employer's site in a normal window " +
+      actions.push(el("button", { class: "btn secondary", title: "Open this employer's site in a normal window " +
         "to create an account or sign in (e.g. with Google) before applying", onclick: () => openLogin(j.apply_site_url) },
         "Log in"));
     }
     if ((j.tailored || j.has_cover) && !j.applied_at) {
-      actions.push(" ", el("button", { class: "btn secondary", title: "Write this job's resume and cover letter again",
-        onclick: () => redo(j.url) }, "Redo"));
+      more.push(["Write new documents", "Write this job's resume and cover letter again", () => redo(j.url)]);
     } else if (TAILOR_FAILED[j.tailor_status] && !j.applied_at && !j.duplicate_of) {
-      actions.push(" ", el("button", { class: "btn secondary", title: "Try writing this job's resume and cover letter again now",
+      actions.push(el("button", { class: "btn secondary", title: "Try writing this job's resume and cover letter again now",
         onclick: () => redo(j.url) }, "Try again"));
     }
-    const steps = rerunSteps(j);
-    if (steps.length) {
-      const menu = el("select", { style: "width:auto", title: "Run one step again for this job",
-        onchange: () => { const step = menu.value; menu.value = ""; if (step) rerunStep(step, j); } },
-        el("option", { value: "" }, "Run again…"), ...steps.map((st) => el("option", { value: st }, RERUN_LABEL[st])));
-      actions.push(" ", menu);
-    }
+    for (const st of rerunSteps(j)) more.push([RERUN_LABEL[st], "Run this one step again for this job", () => rerunStep(st, j)]);
     if (["manual", "failed"].includes(j.apply_status) && !j.applied_at) {
-      actions.push(" ", el("button", { class: "btn secondary", onclick: () => guarded(async () => {
-        await post("/api/jobs/reset", { url: j.url }); loadJobs(); }, "Job reset") }, "Reset"));
+      more.push(["Reset (start this job again)", "Clear the failed or saved-for-later state", () => guarded(async () => {
+        await post("/api/jobs/reset", { url: j.url }); loadJobs(); }, "Job reset")]);
+    }
+    if (more.length) {
+      const menu = el("select", { class: "more-menu", "aria-label": "More actions for this job",
+        onchange: () => { const i = menu.value; menu.value = ""; if (i !== "") more[Number(i)][2](); } },
+        el("option", { value: "" }, "More…"),
+        ...more.map(([label, title], i) => el("option", { value: String(i), title }, label)));
+      actions.push(menu);
     }
     return el("tr", {},
       el("td", { class: "score", title: j.score_reason ? "Why this score: " + j.score_reason : "",
@@ -1147,7 +1170,7 @@ async function loadJobs() {
         j.apply_site_name ? el("div", { class: "muted", title: ACCOUNT_HELP[j.apply_account] || "" },
           "Applies on " + j.apply_site_name + " · " + (ACCOUNT_LABEL[j.apply_account] || j.apply_account)) : "",
         j.also_on ? el("div", { class: "muted" }, "Also on: " + j.also_on) : ""),
-      el("td", { class: "muted", title: statusHelp, style: statusHelp ? "cursor:help" : "" }, statusText),
+      el("td", { title: statusHelp, style: statusHelp ? "cursor:help" : "" }, statusCell(statusText, j)),
       el("td", {}, docs.length ? docs : el("span", { class: "muted" }, "–")),
       el("td", {}, checks.length ? el("div", { class: "checks" }, ...checks) : el("span", { class: "muted" }, "–")),
       el("td", {}, el("div", { class: "job-actions" }, ...actions.filter((a) => a !== " "))));
@@ -1163,6 +1186,11 @@ async function loadJobs() {
     : "Nothing here yet.";
 }
 $("#job-view").addEventListener("change", loadJobs);
+$("#jobs-more").addEventListener("change", (e) => {  // the toolbar's menu clicks the (hidden) buttons it replaced
+  const pick = e.target.value; e.target.value = "";
+  if (pick === "locate") $("#locate-jobs").click();
+  if (pick === "redo") $("#redo-all").click();
+});
 
 // Job type filter and sort (Apply jobs). The type is read from each ad: see look.job_kind.
 const KIND_ORDER = ["Permanent", "Temp to perm", "Fixed term", "Contract", "Temp", "Casual", "Not stated"];
@@ -1265,7 +1293,7 @@ async function startApply(url) {
     const r = await post("/api/apply", { url });
     if (r.mode === "claude_code" || r.mode === "codex") {
       toast((r.mode === "codex" ? "Codex" : "Claude Code") + " is filling it in. When the log says it's ready, check " +
-            "the Chrome window, submit it yourself, close the window, then press Mark applied.");
+            "the Chrome window, submit it yourself, close the window, then choose More… → I applied myself.");
       showTab("find"); pollPipeline();
     } else { pollApply(); }
   });
@@ -1385,11 +1413,45 @@ $("#quit").addEventListener("click", () => guarded(async () => {
     el("h2", {}, "Jobapplier has quit"), el("p", { class: "sub" }, "You can close this tab. Open the app again any time."))));
 }));
 
+// ---------- long help text: the first sentence, then "more" ----------
+// Almost every card opened with a paragraph of small grey text; it read like a manual. The first sentence
+// stays, the rest opens on "more". Inline parts (bold, links) move whole.
+const HELP_SELECTOR = ".setup-panel p.sub, .setup-panel p.why, .setup-panel small.help, #tab-find .card > p.sub";
+function shortenHelp(root = document) {
+  for (const p of root.querySelectorAll(HELP_SELECTOR)) {
+    if (p.dataset.short || p.textContent.length < 170) continue;
+    p.dataset.short = "1";
+    let seen = 0, cut = null;
+    for (const node of [...p.childNodes]) {
+      if (node.nodeType === 3) {
+        const m = /[.!?]\s/.exec(node.textContent.slice(Math.max(0, 50 - seen)));
+        if (m) {
+          const at = Math.max(0, 50 - seen) + m.index + 1;
+          cut = node.splitText(at);
+          break;
+        }
+      }
+      seen += node.textContent.length;
+    }
+    if (!cut || !cut.textContent.trim() && !cut.nextSibling) continue;
+    const rest = el("span", { class: "more-text" });
+    let n = cut;
+    while (n) { const next = n.nextSibling; rest.append(n); n = next; }
+    if (rest.textContent.trim().length < 40) { p.append(...rest.childNodes); continue; }  // not worth hiding
+    const link = el("button", { type: "button", class: "more-link", "aria-expanded": "false",
+      onclick: () => { const open = p.classList.toggle("expanded");
+                       link.textContent = open ? " less" : " more"; link.setAttribute("aria-expanded", String(open)); } },
+      " more");
+    p.append(rest, link);
+  }
+}
+
 // ---------- boot ----------
 (async () => {
   await refreshStatus();
   refreshBrowser();
   await Promise.all([loadSettings(), loadResume(), loadWriting(), loadStories(), loadSearches(), loadProfile(), loadAnswers()]).catch((e) => toast(e.message, true));
+  shortenHelp();
   // First launch (nothing set up, no tab remembered): start with the guide
   let tab = status && !status.checks.profile && !status.checks.resume_txt ? "guide" : "setup";
   try { tab = localStorage.getItem("ap-tab") || tab; } catch {}

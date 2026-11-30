@@ -8,6 +8,8 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-30
+
 ### Changed
 - **Setup in steps.** Setup was one long page (about 6,500 px, nine Save buttons) with the most important part,
   your industry and skills, 4,000 px down. It's now seven steps with a menu on the left: AI and applying, Your
@@ -20,6 +22,18 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 - **Plain words.** Profile labels (LinkedIn URL, Work rights, Need visa sponsorship, Diversity questions...),
   pipeline steps (Get full ads, Cover letters, Make PDFs) and "Checks" instead of Strictness. The "Tier 3: Full
   Auto-Apply" badge is gone; the header says how many Setup items are left, until none are.
+- **One main button per job.** On Apply, each job has **Apply** and one **More…** menu: I applied myself,
+  Write new documents, and the Run again steps (Mark applied, Redo, Run again and Reset used to sit side by
+  side). The toolbar's Check where to apply and Redo all documents are in its own More… menu.
+- **Shorter help text.** Long explanations in Setup and Find jobs show their first sentence; **more** opens
+  the rest.
+- **Find jobs:** the log box stays small until something runs, and a greyed-out **Tailor ticked jobs** says
+  to tick jobs first. The count tiles (Found, Ready, Applied...) open the matching list.
+- **Apply:** a job's status is a coloured badge (Ready, Applied, Failed, Check first) with the detail under it,
+  and the recruiter screen says "needs re-check" instead of "(old)". On a phone each job is a stacked card, so
+  Apply is never off-screen.
+- Cards no longer stretch to the tallest card in their row, file pickers look like the other buttons, and the
+  data folder's long path is behind "show the folder".
 
 ## [0.18.1] - 2026-11-12
 

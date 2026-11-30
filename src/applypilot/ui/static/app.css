@@ -167,3 +167,36 @@
   #skills-slot fieldset { border: 0; padding: 0; margin: 0; }
   #skills-slot legend { display: none; }
   .setup-panels { min-width: 0; }
+  pre.log.idle { height: auto; min-height: 0; }
+  /* 7: cards keep their own height in a row; file pickers look like the other buttons */
+  .grid { align-items: start; }
+  input[type=file] { font: inherit; font-size: 13px; color: var(--muted); }
+  input[type=file]::file-selector-button { font: inherit; font-weight: 600; font-size: 14px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; margin-right: 10px;
+    cursor: pointer; }
+  .data-folder summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  /* 8: job status as a coloured badge */
+  .status-badge { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+                  border: 1px solid var(--border); color: var(--muted); }
+  .status-badge.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .status-badge.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  .status-badge.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+  .status-detail { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .more-menu { width: auto; max-width: 150px; }
+  /* 9: count tiles open the matching list */
+  button.stat { font: inherit; color: var(--text); text-align: left; cursor: pointer; width: 100%; }
+  button.stat:hover { border-color: var(--accent); }
+  .data-folder { margin: 0 0 10px; }
+  .data-folder code { display: block; margin-top: 4px; word-break: break-all; }
+  /* 5: long explanations show their first sentence; "more" opens the rest */
+  .more-text { display: none; }
+  .expanded .more-text { display: inline; }
+  .more-link { margin-left: 4px; font-size: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; font: inherit; }
+  /* 10: on a phone each job is a stacked card, so Apply is never off-screen */
+  @media (max-width: 640px) {
+    #jobs-table thead { display: none; }
+    #jobs-table, #jobs-table tbody, #jobs-table tr, #jobs-table td { display: block; width: 100%; }
+    #jobs-table tr { border-bottom: 1px solid var(--border); padding: 10px 0; }
+    #jobs-table td { border: 0; padding: 4px 0; }
+    #jobs-table td.score::before { content: "Score "; color: var(--muted); font-weight: 400; }
+  }
