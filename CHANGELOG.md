@@ -8,6 +8,8 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-11-30
+
 ### Changed
 - **Closing the tab quits the desktop app.** Most people close the tab rather than press Quit, and the app then
   kept running unseen. The page now tells the app it's open every 15 seconds and says goodbye as it closes;
