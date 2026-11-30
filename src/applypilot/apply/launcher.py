@@ -71,8 +71,8 @@ def _playwright_mcp(cdp_port: int) -> tuple[str, list[str]]:
     installed on Playwright's own Node.js (no Node.js needed), else npx."""
     from applypilot.agent_setup import MCP_PACKAGE, mcp_command
     command, lead = mcp_command() or ("npx", [MCP_PACKAGE])
-    return command, [*lead, f"--cdp-endpoint=http://localhost:{cdp_port}",
-                     f"--viewport-size={config.DEFAULTS['viewport']}"]
+    # No --viewport-size: the page is the window's real size (chrome.window_size), so they can't disagree
+    return command, [*lead, f"--cdp-endpoint=http://localhost:{cdp_port}"]
 
 
 def _make_mcp_config(cdp_port: int) -> dict:

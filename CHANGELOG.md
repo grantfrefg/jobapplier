@@ -15,6 +15,15 @@ Entries up to 0.3.0 are from the original ApplyPilot.
   that's still running finishes first, and a laptop that was asleep doesn't count as closed. If the app has
   quit, an open page says so.
 
+### Fixed
+- **Claude Code / Codex browser:** Chrome showed "You are using an unsupported command-line flag:
+  --use-fake-ui-for-media-stream" over every page. That flag (with two others) also accepted camera and microphone
+  requests instead of refusing them. They're gone; camera, microphone, location and notification requests are
+  now refused by a profile setting, from the first run.
+- **Claude Code / Codex browser:** the window was 1024×768, but the agents set a 1280×900 page inside it, so
+  part of each form sat outside the window and their work looked cropped and jumpy. The window now opens at
+  1280×900 (shrunk to fit a smaller screen) and the page is the window's real size.
+
 ## [0.20.0] - 2026-11-30
 
 ### Added

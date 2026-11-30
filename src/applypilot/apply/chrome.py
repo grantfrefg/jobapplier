@@ -166,14 +166,20 @@ def _suppress_restore_nag(profile_dir: Path) -> None:
     'Restore pages?' prompt on next launch. This patches it out.
     """
     prefs_file = profile_dir / "Default" / "Preferences"
-    if not prefs_file.exists():
-        return
 
     try:
-        prefs = json.loads(prefs_file.read_text(encoding="utf-8"))
+        # A new profile has no Preferences yet: start one, so the settings below apply from the first run
+        prefs = json.loads(prefs_file.read_text(encoding="utf-8")) if prefs_file.exists() else {}
+        prefs_file.parent.mkdir(parents=True, exist_ok=True)
         prefs.setdefault("profile", {})["exit_type"] = "Normal"
         prefs.setdefault("session", {})["restore_on_startup"] = 4  # 4 = open blank
         prefs.setdefault("session", {}).pop("startup_urls", None)
+        # Camera, microphone, location and notification requests are refused (a profile setting, not
+        # command-line flags: --use-fake-ui-for-media-stream showed Chrome's "unsupported command-line
+        # flag" bar over every page, and it accepted camera and microphone requests rather than refusing)
+        blocked = prefs.setdefault("profile", {}).setdefault("default_content_setting_values", {})
+        for setting in ("media_stream_camera", "media_stream_mic", "geolocation", "notifications"):
+            blocked[setting] = 2  # 2 = block
         prefs["credentials_enable_service"] = False
         prefs.setdefault("password_manager", {})["saving_enabled"] = False
         prefs.setdefault("autofill", {})["profile_enabled"] = False
@@ -185,6 +191,13 @@ def _suppress_restore_nag(profile_dir: Path) -> None:
 # ---------------------------------------------------------------------------
 # Chrome launch / kill
 # ---------------------------------------------------------------------------
+
+def window_size() -> str:
+    """The agents' browser window (config viewport, 1280x900; Chrome shrinks it to fit a smaller screen).
+    The page is the window's real size: the agents used to set a 1280x900 page inside a 1024x768 window,
+    so part of each form sat outside the window and their work looked cropped and jumpy."""
+    return config.DEFAULTS["viewport"].replace("x", ",")
+
 
 def launch_chrome(worker_id: int, port: int | None = None,
                   headless: bool = False) -> subprocess.Popen:
@@ -218,7 +231,7 @@ def launch_chrome(worker_id: int, port: int | None = None,
         "--profile-directory=Default",
         "--no-first-run",
         "--no-default-browser-check",
-        "--window-size=1024,768",
+        f"--window-size={window_size()}",
         "--disable-session-crashed-bubble",
         "--disable-features=InfiniteSessionRestore,PasswordManagerOnboarding",
         "--hide-crash-restore-bubble",
@@ -226,10 +239,6 @@ def launch_chrome(worker_id: int, port: int | None = None,
         "--password-store=basic",
         "--disable-save-password-bubble",
         "--disable-popup-blocking",
-        # Block dangerous permissions at browser level
-        "--use-fake-device-for-media-stream",
-        "--use-fake-ui-for-media-stream",
-        "--deny-permission-prompts",
         "--disable-notifications",
     ]
     if headless:
