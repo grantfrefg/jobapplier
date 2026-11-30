@@ -259,7 +259,8 @@ def build_search_yaml(location: str, roles: list[str], country: str = "australia
         lines += [f"  - location: {q(_REMOTE_LABEL.get(country, country.title()))}", "    remote: true"]
 
     accept = location_accept_patterns(location)
-    lines += ["", "# Keep only jobs whose location matches one of these (remote jobs are always kept)",
+    lines += ["", "# Keep only jobs whose location matches one of these",
+              "# (remote jobs are kept unless they name another country)",
               "location_accept:"] + [f"  - {q(a)}" for a in accept]
     if not accept:
         lines[-1] = "location_accept: []"

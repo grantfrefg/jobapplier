@@ -2,6 +2,7 @@
 
 import sqlite3
 
+import pytest
 import yaml
 
 from applypilot import config
@@ -279,3 +280,16 @@ def test_workday_skips_jobs_it_already_has(tmp_path, monkeypatch):
     out = workday.fetch_details({"name": "PayPal"}, [{"external_path": f"/job/{i}"} for i in range(7)])
     assert sorted(fetched) == sorted(f"/job/{i}" for i in range(7)) and all(j["apply_url"] for j in out)
     database.close_connection(tmp_path / "jobs.db")
+
+
+@pytest.mark.parametrize("location,kept", [
+    ("Remote - Poland", False), ("Remote, United States", False), ("US-Remote", False),
+    ("Anywhere in the US", False), ("Remote - Austin, TX", False), ("Remote, WA, US", False),
+    ("Remote", True), ("Fully remote - worldwide", True), ("Remote (Australia)", True), ("Remote - APAC", True),
+    ("Remote - Melbourne", True), ("Remote, Sydney NSW", True), ("Remote - New Zealand or Australia", True),
+    ("Warsaw, Poland", False), ("Sydney, NSW", True),
+])
+def test_remote_jobs_in_another_country_are_dropped(location, kept):
+    """Every remote job used to be kept, so a Sydney search listed jobs in Poland and the US."""
+    from applypilot import config
+    assert config.location_ok(location, ["Sydney", "NSW", "New South Wales"], []) is kept

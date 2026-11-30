@@ -39,7 +39,8 @@ Score every posting independently against the candidate, not against each other.
 - Location: onsite or hybrid in another city or region than the candidate's, and they won't relocate.
   Their area is the whole metropolitan area around their home, including every suburb, and every place
   they're searching in: a candidate in Wentworthville or Parramatta is local to a job in the Sydney CBD,
-  North Sydney or Macquarie Park. Same city is never a location dealbreaker; remote is fine. If you
+  North Sydney or Macquarie Park. Same city is never a location dealbreaker; remote is fine, unless it's
+  remote only from another country ("Remote - US", "Remote, Poland"): that's a location dealbreaker. If you
   can't tell whether a place is in their area, don't treat it as a dealbreaker.
 - Seniority far off: e.g. Principal/Head of for a 2-year engineer, Marketing Director for a
   marketing coordinator, Graduate for a 10-year one.
