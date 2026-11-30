@@ -71,8 +71,8 @@ def _playwright_mcp(cdp_port: int) -> tuple[str, list[str]]:
     installed on Playwright's own Node.js (no Node.js needed), else npx."""
     from applypilot.agent_setup import MCP_PACKAGE, mcp_command
     command, lead = mcp_command() or ("npx", [MCP_PACKAGE])
-    return command, [*lead, f"--cdp-endpoint=http://localhost:{cdp_port}",
-                     f"--viewport-size={config.DEFAULTS['viewport']}"]
+    # No --viewport-size: the page is the window's real size (chrome.window_size), so they can't disagree
+    return command, [*lead, f"--cdp-endpoint=http://localhost:{cdp_port}"]
 
 
 def _make_mcp_config(cdp_port: int) -> dict:
@@ -323,11 +323,14 @@ def run_job(job: dict, port: int, worker_id: int = 0,
     from applypilot.own_docs import documents
     resume_text = documents(job)["resume"]["text"]
 
-    # Build the prompt
+    # A clean working folder first: the files to upload go in it (the only place Playwright's MCP
+    # server lets the agent upload from; they used to go elsewhere and the agent had to copy them)
+    worker_dir = reset_worker_dir(worker_id)
     agent_prompt = prompt_mod.build_prompt(
         job=job,
         tailored_resume=resume_text,
         dry_run=dry_run,
+        upload_dir=worker_dir,
     )
 
     # Write per-worker MCP config
@@ -359,8 +362,6 @@ def run_job(job: dict, port: int, worker_id: int = 0,
     env = os.environ.copy()
     env.pop("CLAUDECODE", None)
     env.pop("CLAUDE_CODE_ENTRYPOINT", None)
-
-    worker_dir = reset_worker_dir(worker_id)
 
     update_state(worker_id, status="applying", job_title=job["title"],
                  company=job.get("site", ""), score=job.get("fit_score", 0),
@@ -449,7 +450,9 @@ def run_job(job: dict, port: int, worker_id: int = 0,
                             "cost_usd": msg.get("total_cost_usd", 0),
                             "turns": msg.get("num_turns", 0),
                         }
-                        text_parts.append(msg.get("result", ""))
+                        result = msg.get("result", "")
+                        if result and result.strip() != (text_parts[-1].strip() if text_parts else ""):
+                            text_parts.append(result)  # the final message, unless it was just written
                 except json.JSONDecodeError:
                     text_parts.append(line)
                     lf.write(line + "\n")
@@ -585,9 +588,9 @@ def _codex_event(event: dict) -> tuple[str | None, str | None]:
 
 def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str, int]:
     from applypilot.own_docs import documents  # your own resume when you gave one
+    worker_dir = reset_worker_dir(worker_id)  # first: the files to upload go in it
     agent_prompt = prompt_mod.build_prompt(job=job, tailored_resume=documents(job)["resume"]["text"],
-                                           dry_run=dry_run)
-    worker_dir = reset_worker_dir(worker_id)
+                                           dry_run=dry_run, upload_dir=worker_dir)
     last_message = worker_dir / "codex-last-message.txt"
     cmd = codex_command(port, last_message, os.environ.get("CODEX_MODEL", "").strip())
 

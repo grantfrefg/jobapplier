@@ -138,8 +138,24 @@ def main() -> None:
                 logging.info("Idle for %ds, exiting", idle)
                 _quit()
 
+    def _tab_watchdog() -> None:
+        """Quit when the last tab is closed, once nothing is running: most people close the tab rather
+        than press Quit, and the app then kept running unseen. A search or an application that's still
+        going finishes first."""
+        last = time.monotonic()
+        while not server.should_exit:
+            time.sleep(2)
+            now = time.monotonic()
+            if now - last > 30:  # the computer slept: tabs couldn't say hello meanwhile
+                app.state.tabs.woke()
+            last = now
+            if app.state.tabs.all_closed() and not app.state.busy():
+                logging.info("The last Jobapplier tab was closed, exiting")
+                _quit()
+
     threading.Thread(target=_open_when_ready, daemon=True).start()
     threading.Thread(target=_idle_watchdog, daemon=True).start()
+    threading.Thread(target=_tab_watchdog, daemon=True).start()
     logging.info("Jobapplier desktop on %s (data: %s)", url, config.APP_DIR)
     server.run()
 

@@ -42,6 +42,7 @@ OPTIONS: dict[str, list[str]] = {
         "Graduate certificate or diploma", "Master's degree", "PhD",
     ],
     "eeo_voluntary.gender": ["Prefer not to say", "Woman", "Man", "Non-binary"],
+    "eeo_voluntary.pronouns": ["Prefer not to say", "He/him", "She/her", "They/them"],
     "eeo_voluntary.aboriginal_or_torres_strait_islander": [
         "Prefer not to say", "No", "Aboriginal", "Torres Strait Islander", "Aboriginal and Torres Strait Islander",
     ],

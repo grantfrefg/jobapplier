@@ -9,6 +9,7 @@ import logging
 import os
 import shutil
 from datetime import datetime
+from pathlib import Path
 
 from applypilot import config, market
 
@@ -74,6 +75,8 @@ def _build_profile_summary(profile: dict) -> str:
 
     # Availability
     lines.append(f"Available: {avail.get('earliest_start_date', 'Immediately')}")
+    if avail.get("notice_period"):
+        lines.append(f"Notice period: {avail['notice_period']}")
 
     # Standard responses
     lines.extend([
@@ -85,10 +88,15 @@ def _build_profile_summary(profile: dict) -> str:
     ])
 
     # EEO
-    lines.append(f"Gender: {eeo.get('gender', 'Decline to self-identify')}")
-    lines.append(f"Race: {eeo.get('race_ethnicity', 'Decline to self-identify')}")
-    lines.append(f"Veteran: {eeo.get('veteran_status', 'I am not a protected veteran')}")
-    lines.append(f"Disability: {eeo.get('disability_status', 'I do not wish to answer')}")
+    # EEO: the candidate's own answers from the profile ("Prefer not to say" when they chose that or left it)
+    lines.append(f"Gender: {eeo.get('gender') or 'Prefer not to say'}")
+    if eeo.get("pronouns"):
+        lines.append(f"Pronouns: {eeo['pronouns']}")
+    lines.append(f"Race/ethnicity: {eeo.get('race_ethnicity') or 'Prefer not to say'}")
+    if eeo.get("aboriginal_or_torres_strait_islander"):
+        lines.append(f"Aboriginal or Torres Strait Islander: {eeo['aboriginal_or_torres_strait_islander']}")
+    lines.append(f"Veteran: {eeo.get('veteran_status') or 'Prefer not to say'}")
+    lines.append(f"Disability: {eeo.get('disability_status') or 'Prefer not to say'}")
 
     return "\n".join(lines)
 
@@ -205,12 +213,15 @@ Hard facts -> answer truthfully from the profile. No guessing. This includes:
   - Criminal/background: answer from profile only
 
   - Security clearance: {clearance}. "Willing to obtain" -> yes only if an Australian citizen.
+  - Notice period and start date: the profile's "Notice period" and "Available" lines, never the cover letter.
 
 Skills and tools -> be confident but truthful. This candidate is {who} with {years} years experience. "Do you have experience with [tool]?" -> YES if the resume or profile shows it. If it doesn't, answer no (or the closest honest option) and, where there's a text box, mention the nearest real experience. "Years with X" -> count from the resume's role dates, round down.
 
 Open-ended questions ("Why do you want this role?", "Tell us about yourself", "What interests you?") -> Write 2-3 sentences. Be specific to THIS job. Reference something from the job description. Connect it to a real achievement from the resume. No generic fluff. No "I am passionate about..." -- sound like a real person. Australian English spelling.
 
-EEO/demographics -> "Decline to self-identify" or "Prefer not to say" for everything.""", UK_SCREENING_SWAPS,
+EEO/demographics (gender, pronouns, ethnicity, disability, veteran, Indigenous status) -> exactly the profile's
+answer in the APPLICANT PROFILE. Where the profile has none, choose "Prefer not to say" / "Decline to
+self-identify". If that isn't an option on a required question, leave it for the candidate and say so.""", UK_SCREENING_SWAPS,
                            market.current(profile))
 
 
@@ -461,7 +472,7 @@ def _rate_rule(profile: dict) -> str:
 
 def build_prompt(job: dict, tailored_resume: str,
                  cover_letter: str | None = None,
-                 dry_run: bool = False) -> str:
+                 dry_run: bool = False, upload_dir: Path | None = None) -> str:
     """Build the full instruction prompt for the apply agent.
 
     Loads the user profile and search config internally. All personal data
@@ -473,6 +484,8 @@ def build_prompt(job: dict, tailored_resume: str,
         tailored_resume: Plain-text content of the tailored resume.
         cover_letter: Optional plain-text cover letter content.
         dry_run: Kept for callers; the agent never clicks the final Submit anyway (the candidate does).
+        upload_dir: Where to put the files to upload: the agent's own working folder, the only place
+            Playwright's MCP server lets it upload from.
 
     Returns:
         Complete prompt string for the AI agent.
@@ -492,7 +505,7 @@ def build_prompt(job: dict, tailored_resume: str,
     # Copy to a clean filename for upload (recruiters see the filename)
     full_name = personal["full_name"]
     name_slug = full_name.replace(" ", "_")
-    dest_dir = config.APPLY_WORKER_DIR / "current"
+    dest_dir = upload_dir or config.APPLY_WORKER_DIR / "current"
     dest_dir.mkdir(parents=True, exist_ok=True)
     upload_pdf = dest_dir / f"{name_slug}_{market.current(profile).doc_title}{src_pdf.suffix.lower()}"
     shutil.copy(str(src_pdf), str(upload_pdf))
@@ -630,6 +643,17 @@ RESULT:FAILED:not_eligible_location -- onsite outside acceptable area, no remote
 RESULT:FAILED:not_eligible_work_auth -- requires unauthorized work location
 RESULT:FAILED:reason -- any other failure (brief reason)
 
+== THE CANDIDATE CAN USE THIS BROWSER TOO ==
+The candidate watches this window and may type, click or pick options while you work. Their input wins.
+- Before you change a field, read its current value in a fresh snapshot. If it holds an answer the candidate
+  gave (not one you entered, and not a resume-parser pre-fill you're correcting), leave it as it is.
+- Never use browser_press_key to choose options or to move between fields: a key press goes to whatever has
+  focus, and the candidate may have clicked somewhere else (a stray key once changed someone's gender and
+  pronoun answers). Pick options with browser_select_option, or click the option by its text; type text with
+  browser_type or browser_fill_form on an element ref.
+- If something changed that you didn't do, snapshot and carry on from the page as it is now. Fix only what
+  your own actions broke.
+
 == BROWSER EFFICIENCY ==
 - browser_snapshot ONCE per page to understand it. Then use browser_take_screenshot to check results (10x less memory).
 - Only snapshot again when you need element refs to click/fill.
@@ -642,7 +666,8 @@ RESULT:FAILED:reason -- any other failure (brief reason)
 - Popup/new window opened? browser_tabs action "list" to see all tabs. browser_tabs action "select" with the tab index to switch. ALWAYS check for new tabs after clicking login/apply/sign-in buttons.
 - "Upload your resume" pre-fill page (Workday, Lever, etc.): This is NOT the application form yet. Click "Select file" or the upload area, then browser_file_upload with the resume PDF path. Wait for parsing to finish. Then click Next/Continue to reach the actual form.
 - File upload not working? Try: (1) browser_click the upload button/area, (2) browser_file_upload with the path. If still failing, look for a hidden file input or a "Select file" link and click that first.
-- Dropdown won't fill? browser_click to open it, then browser_click the option.
+- Dropdown won't fill? browser_click to open it, then browser_click the option by its text (not arrow keys or
+  Enter), then check the dropdown shows it.
 - Checkbox won't check via fill_form? Use browser_click on it instead. Snapshot to verify.
 - Phone field with country prefix: just type digits {phone_digits}
 - Date fields: {datetime.now().strftime('%d/%m/%Y')} (DD/MM/YYYY) unless the placeholder shows another format

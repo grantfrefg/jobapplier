@@ -665,3 +665,33 @@ def test_a_bot_check_is_handed_to_you_untouched():
         page.set_content("<html><head><title>Apply</title></head><body><input name=email></body></html>")
         assert le._bot_check(page, wait_seconds=0) is False
         browser.close()
+
+
+def test_agent_chrome_has_no_unsupported_flags_and_fits_the_page(tmp_path, monkeypatch):
+    """--use-fake-ui-for-media-stream showed Chrome's "unsupported command-line flag" bar (and accepted
+    camera and microphone requests); the window was smaller than the page the agent set."""
+    import json as _json
+    from applypilot.apply import chrome
+    started = {}
+    monkeypatch.setattr(chrome, "setup_worker_profile", lambda wid: tmp_path / "profile")
+    monkeypatch.setattr(chrome, "_kill_on_port", lambda port: None)
+    monkeypatch.setattr(chrome.config, "get_chrome_path", lambda: "/usr/bin/chrome")
+    monkeypatch.setattr(chrome.time, "sleep", lambda s: None)
+
+    class FakeProc:
+        pid = 1
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(chrome.subprocess, "Popen", lambda cmd, **kw: started.setdefault("cmd", cmd) and FakeProc())
+    chrome.launch_chrome(0, port=9555)
+    cmd = started["cmd"]
+    assert not [a for a in cmd if "fake" in a or "deny-permission" in a]
+    w, h = chrome.config.DEFAULTS["viewport"].split("x")
+    assert f"--window-size={w},{h}" in cmd
+    from applypilot.apply import launcher
+    assert not [a for a in launcher._playwright_mcp(9555)[1] if a.startswith("--viewport-size")]
+    prefs = _json.loads((tmp_path / "profile" / "Default" / "Preferences").read_text())
+    blocked = prefs["profile"]["default_content_setting_values"]
+    assert blocked["media_stream_camera"] == blocked["media_stream_mic"] == blocked["geolocation"] == 2

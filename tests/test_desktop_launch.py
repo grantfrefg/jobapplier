@@ -67,3 +67,39 @@ def test_the_launcher_tests_leave_the_environment_as_it_was(launch, monkeypatch)
     start(running={"app": "applypilot", "version": __version__})
     monkeypatch.undo()  # what pytest does after each test
     assert {k: os.environ.get(k) for k in before} == before
+
+
+def test_closing_the_last_tab_quits_but_a_reload_does_not():
+    from applypilot.ui.server import TabWatch
+    now = [1000.0]
+    w = TabWatch(clock=lambda: now[0])
+    assert not w.all_closed()  # the page never opened: the idle timer's job, not this
+    w.hello("a")
+    assert not w.all_closed()
+    w.bye("a")
+    assert not w.all_closed()  # within the grace period: it may be a reload
+    now[0] += 2
+    w.hello("b")               # ...and it was: the new page said hello
+    now[0] += 30
+    assert not w.all_closed()
+    w.bye("b")
+    now[0] += w.GRACE
+    assert w.all_closed()      # closed for good
+
+
+def test_two_tabs_and_a_tab_that_goes_quiet():
+    from applypilot.ui.server import TabWatch
+    now = [0.0]
+    w = TabWatch(clock=lambda: now[0])
+    w.hello("a")
+    w.hello("b")
+    w.bye("a")
+    now[0] += 60
+    assert not w.all_closed()  # b is still open
+    now[0] += w.TIMEOUT        # b stopped saying hello (browser crashed)
+    assert w.all_closed()
+    w.hello("c")
+    now[0] += w.TIMEOUT - 1
+    w.woke()                   # the laptop slept: that time doesn't count against the tab
+    now[0] += 5
+    assert not w.all_closed()

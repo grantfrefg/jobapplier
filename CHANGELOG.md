@@ -8,6 +8,35 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-11-30
+
+### Changed
+- **Closing the tab quits the desktop app.** Most people close the tab rather than press Quit, and the app then
+  kept running unseen. The page now tells the app it's open every 15 seconds and says goodbye as it closes;
+  the app quits about 10 seconds after the last tab closes. A reload doesn't quit it, a search or an application
+  that's still running finishes first, and a laptop that was asleep doesn't count as closed. If the app has
+  quit, an open page says so.
+
+### Fixed
+- **Claude Code / Codex browser:** Chrome showed "You are using an unsupported command-line flag:
+  --use-fake-ui-for-media-stream" over every page. That flag (with two others) also accepted camera and microphone
+  requests instead of refusing them. They're gone; camera, microphone, location and notification requests are
+  now refused by a profile setting, from the first run.
+- **Claude Code / Codex browser:** the window was 1024×768, but the agents set a 1280×900 page inside it, so
+  part of each form sat outside the window and their work looked cropped and jumpy. The window now opens at
+  1280×900 (shrunk to fit a smaller screen) and the page is the window's real size.
+- **Claude Code / Codex when you use the browser too:** typing or clicking in the window while the agent worked
+  sent its key presses to the wrong place (one changed someone's gender and pronoun answers). The agent no longer
+  uses key presses to pick options or move between fields (it clicks options by their text), checks a field's
+  current value before changing it, and leaves answers you typed alone. While it works, Find jobs says not to type
+  in that window and that Stop lets you take over.
+- **Claude Code / Codex answers:** demographic questions now use your profile's answers (they were always
+  "Prefer not to say", even when the profile said otherwise); the profile has a new **Pronouns** choice; the notice
+  period comes from your profile (it was once taken from the cover letter).
+- **Claude Code / Codex uploads:** the resume and cover letter are now put in the agent's own folder, the only
+  place its browser helper can upload from (it used to have to copy them there itself).
+- The agent's final message was written to its log twice.
+
 ## [0.20.0] - 2026-11-30
 
 ### Added
