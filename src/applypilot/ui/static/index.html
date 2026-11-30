@@ -24,261 +24,282 @@
 <section class="tab active" id="tab-setup">
   <div class="card" style="margin-bottom:16px">
     <h2>Checklist</h2>
-    <p class="sub">Everything is saved on this computer, in <code id="data-dir"></code>.</p>
+    <details class="data-folder sub"><summary>Everything is saved on this computer (show the folder)</summary>
+      <code id="data-dir"></code></details>
     <p class="sub">New here? The <a href="#" data-goto="guide" style="color:var(--accent)">Guide</a> walks through
       setting up, finding jobs and applying, step by step.</p>
     <ul class="checklist" id="checklist"></ul>
   </div>
 
-  <div class="grid">
+  <div class="setup-layout">
+    <div class="setup-steps" id="setup-steps" role="navigation" aria-label="Setup steps"></div>
+    <div class="setup-panels">
+    <div class="setup-panel" data-step="ai" data-title="AI and applying">
+      <div class="grid">
+      <div class="card">
+        <h2 id="engine-title">How to apply</h2>
+        <p class="sub" id="engine-sub">Choose how applications get filled in.</p>
+        <div>
+        <label class="choice"><input type="radio" name="engine" value="local_playwright">
+          <span><b>Browser engine: you submit</b>
+          <small>Fills the form in a visible browser, then waits for you to click Submit. Free with Gemini, or uses your
+            OpenAI / Claude key (below). Personal details stay on this computer.</small></span></label>
+        <label class="choice"><input type="radio" name="engine" value="claude_code">
+          <span><b>Paid: Claude Code</b>
+          <small>Fills in the whole application by itself (including employer account sign-ups), then stops at the
+            final Submit for you to check and send. Needs the Claude Code CLI (signed in), Chrome or Edge, and
+            Node.js.</small></span></label>
+        <label class="choice"><input type="radio" name="engine" value="codex">
+          <span><b>Paid: Codex (ChatGPT)</b>
+          <small>Like Claude Code, but OpenAI's Codex CLI drives the browser; it also stops at the final Submit for
+            you. Needs the Codex CLI (signed in with your ChatGPT plan or an OpenAI key), Chrome or Edge, and
+            Node.js.</small></span></label>
+        <p class="muted" id="agent-help" style="display:none">Install once in a terminal: Node.js from nodejs.org, then
+          <code id="agent-install"></code>. The checklist on the left shows when Jobapplier can find it. Applications
+          then run from the Apply tab and show in the Find jobs log.</p>
+        <div id="codex-model-row" style="display:none">
+          <label for="codex-model">Codex model (optional)</label>
+          <input type="text" id="codex-model" placeholder="Codex's default">
+        </div>
+        </div>
+
+        <label for="provider">AI for scoring, resumes and form answers</label>
+        <select id="provider">
+          <option value="gemini">Google Gemini: free daily allowance</option>
+          <option value="openai">OpenAI (ChatGPT): your paid API key</option>
+          <option value="anthropic">Anthropic (Claude): your paid API key</option>
+          <option value="codex_cli">ChatGPT subscription (via the Codex CLI): no API key</option>
+          <option value="claude_cli">Claude subscription (via Claude Code): no API key</option>
+        </select>
+        <p class="muted" id="provider-note"></p>
+        <div data-provider="gemini">
+          <label for="gemini">Gemini API key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">(get one free)</a></label>
+          <input type="password" id="gemini" placeholder="Paste your key" autocomplete="off">
+        </div>
+        <div data-provider="openai">
+          <label for="openai">OpenAI API key <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">(create one)</a></label>
+          <input type="password" id="openai" placeholder="Paste your key" autocomplete="off">
+        </div>
+        <div data-provider="anthropic">
+          <label for="anthropic">Anthropic API key <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">(create one)</a></label>
+          <input type="password" id="anthropic" placeholder="Paste your key" autocomplete="off">
+        </div>
+        <div data-provider="codex_cli">
+          <p class="sub" style="margin:8px 0 0">Each AI step runs the Codex CLI once, as a single-purpose helper with no
+            tools, using the ChatGPT plan it's signed in with. Install once in a terminal:
+            <code>npm install -g @openai/codex</code>, then <code>codex login</code> and sign in with ChatGPT.
+            <span class="sub-cli" data-cli="codex"></span></p>
+        </div>
+        <div data-provider="claude_cli">
+          <p class="sub" style="margin:8px 0 0">Each AI step runs Claude Code once, as a single-purpose helper with no
+            tools, using the Claude plan it's signed in with. Install once in a terminal:
+            <code>npm install -g @anthropic-ai/claude-code</code>, then run <code>claude</code> and type
+            <code>/login</code>. <span class="sub-cli" data-cli="claude"></span></p>
+        </div>
+        <label for="model">Model (optional)</label>
+        <input type="text" id="model" placeholder="gemini-3.5-flash-lite">
+        <details data-provider="gemini"><summary>Request limits</summary>
+          <p class="sub" style="margin-top:8px">Google's free tier allows a set number of requests per day (resets at midnight US Pacific time). Finding and preparing jobs stops early to keep some for applying.</p>
+          <label for="daily-limit">Requests per day for your model</label>
+          <input type="number" id="daily-limit" min="0" placeholder="500">
+          <label for="apply-reserve">Keep this many for applying</label>
+          <input type="number" id="apply-reserve" min="0" placeholder="50">
+          <label for="gemini-rpm">Requests per minute (paced so Gemini doesn't refuse them)</label>
+          <input type="number" id="gemini-rpm" min="0" placeholder="12">
+          <p class="sub" style="margin-top:4px">The free tier allows about 15 a minute; a paid Gemini account allows far
+            more, so raise this (0 turns pacing off).</p>
+          <p class="muted" id="budget-detail"></p>
+        </details>
+        <details class="dev-only"><summary>Optional keys</summary>
+          <label for="capsolver">CapSolver API key (CAPTCHAs, Claude Code engine only)</label>
+          <input type="password" id="capsolver" autocomplete="off">
+        </details>
+        <div class="row"><button class="btn" id="save-settings">Save</button>
+          <button class="btn secondary" id="test-ai">Test key</button></div>
+      </div>
+      <div class="card">
+        <h2>Browser</h2>
+        <p class="sub">Jobapplier fills in forms in a browser window you can watch.</p>
+        <p id="browser-state">Checking…</p>
+        <div class="row">
+          <button class="btn secondary" id="test-browser">Test browser</button>
+          <button class="btn secondary" id="install-browser">Install browser (about 150 MB)</button>
+        </div>
+        <pre class="log" id="install-log" style="display:none;height:160px"></pre>
+        <h3 style="margin:16px 0 4px;font-size:14px">Logins</h3>
+        <p class="sub">Google and some sites block sign-in while Jobapplier controls the browser. Log in here instead,
+          in a normal window of the same browser, then close that window. Jobapplier then stays logged in to Google,
+          LinkedIn, SEEK and any employer site you sign in to.</p>
+        <div class="row" style="margin-top:4px">
+          <button class="btn secondary" id="login-open">Log in to sites</button>
+          <button class="btn secondary" id="login-close" style="display:none"
+            title="Closes the window for you. Logins from the last 30 seconds may not be saved.">Force close</button>
+          <span class="muted" id="login-state"></span>
+        </div>
+      </div>
+      </div>
+    </div>
+    <div class="setup-panel" data-step="resume" data-title="Your resume">
+      <div class="card">
+        <h2>Your resume</h2>
+        <p class="sub">Paste the plain text (the AI reads this) and optionally upload your PDF.</p>
+        <textarea id="resume-text" placeholder="Paste your full resume as plain text…"></textarea>
+        <label for="resume-pdf">Resume PDF <span id="pdf-state" class="muted"></span></label>
+        <input type="file" id="resume-pdf" accept="application/pdf">
+        <label for="resume-docx">Resume as a Word file (.docx, optional) <span id="docx-state" class="muted"></span></label>
+        <input type="file" id="resume-docx"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        <p class="sub">The PDF's design can be copied (Resume look → Match my resume). The Word file can be filled in
+          directly, keeping its design exactly (Resume look → My Word file).</p>
+        <div class="row"><button class="btn" id="save-resume">Save resume</button></div>
+      </div>
+    </div>
+    <div class="setup-panel" data-step="skills" data-title="Industry and skills">
+      <div class="card">
+        <h2>Your industry and skills</h2>
+        <div id="skills-slot"></div>
+        <div class="row"><button class="btn save-profile" type="button">Save</button></div>
+      </div>
+    </div>
+    <div class="setup-panel" data-step="profile" data-title="Your profile">
     <div class="card">
-      <h2 id="engine-title">How to apply</h2>
-      <p class="sub" id="engine-sub">Choose how applications get filled in.</p>
-      <div>
-      <label class="choice"><input type="radio" name="engine" value="local_playwright">
-        <span><b>Browser engine: you submit</b>
-        <small>Fills the form in a visible browser, then waits for you to click Submit. Free with Gemini, or uses your
-          OpenAI / Claude key (below). Personal details stay on this computer.</small></span></label>
-      <label class="choice"><input type="radio" name="engine" value="claude_code">
-        <span><b>Paid: Claude Code</b>
-        <small>Fills in the whole application by itself (including employer account sign-ups), then stops at the
-          final Submit for you to check and send. Needs the Claude Code CLI (signed in), Chrome or Edge, and
-          Node.js.</small></span></label>
-      <label class="choice"><input type="radio" name="engine" value="codex">
-        <span><b>Paid: Codex (ChatGPT)</b>
-        <small>Like Claude Code, but OpenAI's Codex CLI drives the browser; it also stops at the final Submit for
-          you. Needs the Codex CLI (signed in with your ChatGPT plan or an OpenAI key), Chrome or Edge, and
-          Node.js.</small></span></label>
-      <p class="muted" id="agent-help" style="display:none">Install once in a terminal: Node.js from nodejs.org, then
-        <code id="agent-install"></code>. The checklist on the left shows when Jobapplier can find it. Applications
-        then run from the Apply tab and show in the Find jobs log.</p>
-      <div id="codex-model-row" style="display:none">
-        <label for="codex-model">Codex model (optional)</label>
-        <input type="text" id="codex-model" placeholder="Codex's default">
-      </div>
-      </div>
-
-      <label for="provider">AI for scoring, resumes and form answers</label>
-      <select id="provider">
-        <option value="gemini">Google Gemini: free daily allowance</option>
-        <option value="openai">OpenAI (ChatGPT): your paid API key</option>
-        <option value="anthropic">Anthropic (Claude): your paid API key</option>
-        <option value="codex_cli">ChatGPT subscription (via the Codex CLI): no API key</option>
-        <option value="claude_cli">Claude subscription (via Claude Code): no API key</option>
-      </select>
-      <p class="muted" id="provider-note"></p>
-      <div data-provider="gemini">
-        <label for="gemini">Gemini API key <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">(get one free)</a></label>
-        <input type="password" id="gemini" placeholder="Paste your key" autocomplete="off">
-      </div>
-      <div data-provider="openai">
-        <label for="openai">OpenAI API key <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">(create one)</a></label>
-        <input type="password" id="openai" placeholder="Paste your key" autocomplete="off">
-      </div>
-      <div data-provider="anthropic">
-        <label for="anthropic">Anthropic API key <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">(create one)</a></label>
-        <input type="password" id="anthropic" placeholder="Paste your key" autocomplete="off">
-      </div>
-      <div data-provider="codex_cli">
-        <p class="sub" style="margin:8px 0 0">Each AI step runs the Codex CLI once, as a single-purpose helper with no
-          tools, using the ChatGPT plan it's signed in with. Install once in a terminal:
-          <code>npm install -g @openai/codex</code>, then <code>codex login</code> and sign in with ChatGPT.
-          <span class="sub-cli" data-cli="codex"></span></p>
-      </div>
-      <div data-provider="claude_cli">
-        <p class="sub" style="margin:8px 0 0">Each AI step runs Claude Code once, as a single-purpose helper with no
-          tools, using the Claude plan it's signed in with. Install once in a terminal:
-          <code>npm install -g @anthropic-ai/claude-code</code>, then run <code>claude</code> and type
-          <code>/login</code>. <span class="sub-cli" data-cli="claude"></span></p>
-      </div>
-      <label for="model">Model (optional)</label>
-      <input type="text" id="model" placeholder="gemini-3.5-flash-lite">
-      <details data-provider="gemini"><summary>Request limits</summary>
-        <p class="sub" style="margin-top:8px">Google's free tier allows a set number of requests per day (resets at midnight US Pacific time). Finding and preparing jobs stops early to keep some for applying.</p>
-        <label for="daily-limit">Requests per day for your model</label>
-        <input type="number" id="daily-limit" min="0" placeholder="500">
-        <label for="apply-reserve">Keep this many for applying</label>
-        <input type="number" id="apply-reserve" min="0" placeholder="50">
-        <label for="gemini-rpm">Requests per minute (paced so Gemini doesn't refuse them)</label>
-        <input type="number" id="gemini-rpm" min="0" placeholder="12">
-        <p class="sub" style="margin-top:4px">The free tier allows about 15 a minute; a paid Gemini account allows far
-          more, so raise this (0 turns pacing off).</p>
-        <p class="muted" id="budget-detail"></p>
-      </details>
-      <details class="dev-only"><summary>Optional keys</summary>
-        <label for="capsolver">CapSolver API key (CAPTCHAs, Claude Code engine only)</label>
-        <input type="password" id="capsolver" autocomplete="off">
-      </details>
-      <div class="row"><button class="btn" id="save-settings">Save</button>
-        <button class="btn secondary" id="test-ai">Test key</button></div>
+      <h2>Your profile</h2>
+      <p class="sub">Used to fill application forms, to score jobs and to keep tailored resumes honest. Each part
+        says what it's for; <a href="#" data-goto="guide" data-focus="g-profile" style="color:var(--accent)">Guide →
+        Your profile</a> explains more. With the browser engine, your name, contact details, address and any ID
+        numbers are sent to the AI only as placeholders.</p>
+      <form id="profile-form"></form>
+      <label class="choice"><input type="checkbox" id="skills-confirmed">
+        <span><b>My skills list is accurate</b>
+        <small>Every skill in the boxes above is a tool or skill I can really use. Resumes and cover letters may
+          mention these even when my resume doesn't. Until this is ticked, example skills left from older
+          versions' template (Python, JavaScript, Docker, AWS...) are ignored. Remove any you don't use first.</small></span></label>
+      <div class="row"><button class="btn" id="save-profile">Save profile</button></div>
     </div>
-
-    <div class="card">
-      <h2>Browser</h2>
-      <p class="sub">Jobapplier fills in forms in a browser window you can watch.</p>
-      <p id="browser-state">Checking…</p>
-      <div class="row">
-        <button class="btn secondary" id="test-browser">Test browser</button>
-        <button class="btn secondary" id="install-browser">Install browser (about 150 MB)</button>
-      </div>
-      <pre class="log" id="install-log" style="display:none;height:160px"></pre>
-      <h3 style="margin:16px 0 4px;font-size:14px">Logins</h3>
-      <p class="sub">Google and some sites block sign-in while Jobapplier controls the browser. Log in here instead,
-        in a normal window of the same browser, then close that window. Jobapplier then stays logged in to Google,
-        LinkedIn, SEEK and any employer site you sign in to.</p>
-      <div class="row" style="margin-top:4px">
-        <button class="btn secondary" id="login-open">Log in to sites</button>
-        <button class="btn secondary" id="login-close" style="display:none"
-          title="Closes the window for you. Logins from the last 30 seconds may not be saved.">Force close</button>
-        <span class="muted" id="login-state"></span>
+    </div>
+    <div class="setup-panel" data-step="search" data-title="Job search">
+      <div class="card">
+        <h2>What jobs to look for</h2>
+        <p class="sub">Used by "Find jobs" to search job boards.</p>
+        <label for="s-country">Country</label>
+        <select id="s-country">
+          <option value="australia">Australia</option><option value="new zealand">New Zealand</option>
+          <option value="uk">United Kingdom</option><option value="usa">United States</option>
+          <option value="canada">Canada</option></select>
+        <label for="s-location">City or region</label>
+        <input type="text" id="s-location" placeholder="e.g. Sydney, NSW">
+        <label class="choice"><input type="checkbox" id="s-remote">
+          <span>Also include remote jobs</span></label>
+        <label for="s-jobtype">Job type</label>
+        <select id="s-jobtype">
+          <option value="">Any</option><option value="fulltime">Full time</option>
+          <option value="parttime">Part time or casual</option>
+          <option value="contract">Contract or temp (e.g. on a working holiday visa)</option></select>
+        <p class="sub">Filters LinkedIn, Indeed and Glassdoor searches. Other sources can't filter by type, so your
+          profile's Availability (full time / contract) also feeds the score.</p>
+        <div id="uk-search" style="display:none">
+          <p class="sub">UK searches use Indeed UK, LinkedIn, Hays and Randstad, and <b>Reed</b> through Reed's official
+            API. For Reed, get a free key at <a href="https://www.reed.co.uk/developers/jobseeker" target="_blank"
+            rel="noopener">reed.co.uk/developers</a> and paste it here (without one, Reed is skipped).</p>
+          <label for="reed">Reed API key</label>
+          <input type="password" id="reed" autocomplete="off" placeholder="Paste your key">
+        </div>
+        <label for="s-roles">Job titles, comma separated</label>
+        <input type="text" id="s-roles" placeholder="Data Analyst, Business Analyst">
+        <label for="s-exclude">Skip jobs whose title contains (comma separated)</label>
+        <input type="text" id="s-exclude" placeholder="intern, graduate, senior director">
+        <div class="row"><button class="btn" id="save-searches">Save search</button></div>
+        <details><summary>Advanced: edit searches.yaml directly</summary>
+          <textarea id="searches-yaml"></textarea>
+          <div class="row"><button class="btn secondary" id="save-yaml">Save YAML</button></div>
+        </details>
       </div>
     </div>
-
-    <div class="card">
-      <h2>Your resume</h2>
-      <p class="sub">Paste the plain text (the AI reads this) and optionally upload your PDF.</p>
-      <textarea id="resume-text" placeholder="Paste your full resume as plain text…"></textarea>
-      <label for="resume-pdf">Resume PDF <span id="pdf-state" class="muted"></span></label>
-      <input type="file" id="resume-pdf" accept="application/pdf">
-      <label for="resume-docx">Resume as a Word file (.docx, optional) <span id="docx-state" class="muted"></span></label>
-      <input type="file" id="resume-docx"
-        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-      <p class="sub">The PDF's design can be copied (Resume look → Match my resume). The Word file can be filled in
-        directly, keeping its design exactly (Resume look → My Word file).</p>
-      <div class="row"><button class="btn" id="save-resume">Save resume</button></div>
-    </div>
-
-    <div class="card">
-      <h2>Your writing <span class="muted">(optional)</span></h2>
-      <p class="sub">Paste something you wrote yourself: ideally a cover letter, or a few paragraphs of a work
-        email or LinkedIn post. Cover letters then follow your tone, sentence length and way of opening and
-        closing, so they sound like you rather than an AI. Its facts are never used, only its voice. It's sent
-        to the AI with each letter, so leave out anything private.</p>
-      <textarea id="writing-sample" placeholder="Paste a cover letter or a few paragraphs you wrote…"></textarea>
-      <div class="row"><button class="btn" id="save-writing">Save</button>
-        <span class="muted" id="writing-state"></span></div>
-    </div>
-
-    <div class="card">
-      <h2>Your stories <span class="muted">(optional, worth 10 minutes)</span></h2>
-      <p class="sub">A few true stories from your jobs, in your own words: a problem you solved, something you're
-        proud of, a tight deadline. Rough notes are fine. Cover letters are built around the story that fits each job,
-        and application questions like "Tell us about a time you..." are answered from them, so they say something
-        only you could say instead of restating your resume. Nothing is added to what you write, and resumes don't
-        use them. They're sent to the AI with letters and forms, so leave out anything private.</p>
-      <div id="stories"></div>
-      <div class="row"><button class="btn secondary" id="add-story">Add a story</button>
-        <button class="btn" id="save-stories">Save stories</button>
-        <span class="muted" id="stories-state"></span></div>
-    </div>
-
-    <div class="card">
-      <h2>Resume look</h2>
-      <p class="sub">How tailored resumes look as PDFs. Every layout is one column of real text, so applicant
-        tracking systems read them the same way. Changes apply to new resumes; to restyle ones already made, use
-        <b>Run a step again → PDF</b> on the Find tab (no AI needed).</p>
-      <div id="look-thumbs" class="look-thumbs" role="radiogroup" aria-label="Layout"></div>
-      <div class="row">
-        <label style="margin:0">Layout
-          <select id="look-layout" style="width:auto">
-            <option value="modern">Modern (left-aligned, calm)</option>
-            <option value="classic">Classic (serif)</option>
-            <option value="compact">Compact (fits more on a page)</option>
-            <option value="traditional">Traditional (the original centred look)</option>
-            <option value="mine">Match my resume (copies your PDF's design)</option>
-            <option value="word">My Word file (fills in your .docx)</option></select></label>
-        <label style="margin:0">Colour
-          <select id="look-accent" style="width:auto">
-            <option value="navy">Navy</option><option value="teal">Teal</option><option value="green">Green</option>
-            <option value="burgundy">Burgundy</option><option value="plum">Plum</option>
-            <option value="charcoal">Charcoal</option></select></label>
+    <div class="setup-panel" data-step="look" data-title="Resume look" data-autosave="1">
+      <div class="card">
+        <h2>Resume look</h2>
+        <p class="sub">How tailored resumes look as PDFs. Every layout is one column of real text, so applicant
+          tracking systems read them the same way. Changes apply to new resumes; to restyle ones already made, use
+          <b>Run a step again → PDF</b> on the Find tab (no AI needed).</p>
+        <div id="look-thumbs" class="look-thumbs" role="radiogroup" aria-label="Layout"></div>
+        <div class="row">
+          <label style="margin:0">Layout
+            <select id="look-layout" style="width:auto">
+              <option value="modern">Modern (left-aligned, calm)</option>
+              <option value="classic">Classic (serif)</option>
+              <option value="compact">Compact (fits more on a page)</option>
+              <option value="traditional">Traditional (the original centred look)</option>
+              <option value="mine">Match my resume (copies your PDF's design)</option>
+              <option value="word">My Word file (fills in your .docx)</option></select></label>
+          <label style="margin:0">Colour
+            <select id="look-accent" style="width:auto">
+              <option value="navy">Navy</option><option value="teal">Teal</option><option value="green">Green</option>
+              <option value="burgundy">Burgundy</option><option value="plum">Plum</option>
+              <option value="charcoal">Charcoal</option></select></label>
+        </div>
+        <p class="sub" id="look-note" style="display:none"></p>
+        <label style="margin:0">Length
+          <select id="look-pages" style="width:100%">
+            <option value="auto">Automatic: one page with 2 years' experience or less, otherwise up to two</option>
+            <option value="1">One page (graduate and early-career roles)</option>
+            <option value="2">Up to two pages (the Australian norm)</option></select></label>
+        <label class="choice"><input type="checkbox" id="look-tagline"> Add a few words after my job title for each
+          job ("Senior Data Scientist · Production ML", "Marketing Manager · B2B Demand Generation"). Off is
+          recommended: it reads as AI-tailored.</label>
+        <label class="choice"><input type="checkbox" id="look-tech"> Show a tools line under each job
+          ("Python, AWS" or "HubSpot, GA4"). Your bullets and skills already name them.</label>
+        <label style="margin:0">Work rights in the header
+          <select id="look-rights" style="width:100%">
+            <option value="auto">Automatic: show citizenship, residency or full work rights; show a working holiday
+              visa only on resumes for contract, temp or casual roles; leave other limited visas off</option>
+            <option value="always">Always show what's in my profile</option>
+            <option value="never">Never show</option></select></label>
+        <p class="sub" style="margin-top:6px">Leaving work rights off only changes the resume. Application forms
+          still ask, and they're answered truthfully from your profile.</p>
+        <button type="button" class="look-page" id="look-page" title="See it full size">
+          <span class="frame"><iframe id="look-preview" title="Resume preview" tabindex="-1"></iframe></span></button>
+        <div class="row" style="margin-top:8px"><button class="btn secondary" type="button" id="look-enlarge">View full
+          size</button><span class="muted">Your newest tailored resume, or a sample until there is one.</span></div>
       </div>
-      <p class="sub" id="look-note" style="display:none"></p>
-      <label style="margin:0">Length
-        <select id="look-pages" style="width:100%">
-          <option value="auto">Automatic: one page with 2 years' experience or less, otherwise up to two</option>
-          <option value="1">One page (graduate and early-career roles)</option>
-          <option value="2">Up to two pages (the Australian norm)</option></select></label>
-      <label class="choice"><input type="checkbox" id="look-tagline"> Add a few words after my job title for each
-        job ("Senior Data Scientist · Production ML", "Marketing Manager · B2B Demand Generation"). Off is
-        recommended: it reads as AI-tailored.</label>
-      <label class="choice"><input type="checkbox" id="look-tech"> Show a tools line under each job
-        ("Python, AWS" or "HubSpot, GA4"). Your bullets and skills already name them.</label>
-      <label style="margin:0">Work rights in the header
-        <select id="look-rights" style="width:100%">
-          <option value="auto">Automatic: show citizenship, residency or full work rights; show a working holiday
-            visa only on resumes for contract, temp or casual roles; leave other limited visas off</option>
-          <option value="always">Always show what's in my profile</option>
-          <option value="never">Never show</option></select></label>
-      <p class="sub" style="margin-top:6px">Leaving work rights off only changes the resume. Application forms
-        still ask, and they're answered truthfully from your profile.</p>
-      <button type="button" class="look-page" id="look-page" title="See it full size">
-        <span class="frame"><iframe id="look-preview" title="Resume preview" tabindex="-1"></iframe></span></button>
-      <div class="row" style="margin-top:8px"><button class="btn secondary" type="button" id="look-enlarge">View full
-        size</button><span class="muted">Your newest tailored resume, or a sample until there is one.</span></div>
     </div>
-
-    <div class="card">
-      <h2>What jobs to look for</h2>
-      <p class="sub">Used by "Find jobs" to search job boards.</p>
-      <label for="s-country">Country</label>
-      <select id="s-country">
-        <option value="australia">Australia</option><option value="new zealand">New Zealand</option>
-        <option value="uk">United Kingdom</option><option value="usa">United States</option>
-        <option value="canada">Canada</option></select>
-      <label for="s-location">City or region</label>
-      <input type="text" id="s-location" placeholder="e.g. Sydney, NSW">
-      <label class="choice"><input type="checkbox" id="s-remote">
-        <span>Also include remote jobs</span></label>
-      <label for="s-jobtype">Job type</label>
-      <select id="s-jobtype">
-        <option value="">Any</option><option value="fulltime">Full time</option>
-        <option value="parttime">Part time or casual</option>
-        <option value="contract">Contract or temp (e.g. on a working holiday visa)</option></select>
-      <p class="sub">Filters LinkedIn, Indeed and Glassdoor searches. Other sources can't filter by type, so your
-        profile's Availability (full time / contract) also feeds the score.</p>
-      <div id="uk-search" style="display:none">
-        <p class="sub">UK searches use Indeed UK, LinkedIn, Hays and Randstad, and <b>Reed</b> through Reed's official
-          API. For Reed, get a free key at <a href="https://www.reed.co.uk/developers/jobseeker" target="_blank"
-          rel="noopener">reed.co.uk/developers</a> and paste it here (without one, Reed is skipped).</p>
-        <label for="reed">Reed API key</label>
-        <input type="password" id="reed" autocomplete="off" placeholder="Paste your key">
+    <div class="setup-panel" data-step="extras" data-title="Optional extras">
+      <div class="grid">
+      <div class="card">
+        <h2>Your writing <span class="muted">(optional)</span></h2>
+        <p class="sub">Paste something you wrote yourself: ideally a cover letter, or a few paragraphs of a work
+          email or LinkedIn post. Cover letters then follow your tone, sentence length and way of opening and
+          closing, so they sound like you rather than an AI. Its facts are never used, only its voice. It's sent
+          to the AI with each letter, so leave out anything private.</p>
+        <textarea id="writing-sample" placeholder="Paste a cover letter or a few paragraphs you wrote…"></textarea>
+        <div class="row"><button class="btn" id="save-writing">Save</button>
+          <span class="muted" id="writing-state"></span></div>
       </div>
-      <label for="s-roles">Job titles, comma separated</label>
-      <input type="text" id="s-roles" placeholder="Data Analyst, Business Analyst">
-      <label for="s-exclude">Skip jobs whose title contains (comma separated)</label>
-      <input type="text" id="s-exclude" placeholder="intern, graduate, senior director">
-      <div class="row"><button class="btn" id="save-searches">Save search</button></div>
-      <details><summary>Advanced: edit searches.yaml directly</summary>
-        <textarea id="searches-yaml"></textarea>
-        <div class="row"><button class="btn secondary" id="save-yaml">Save YAML</button></div>
-      </details>
+      <div class="card">
+        <h2>Your stories <span class="muted">(optional, worth 10 minutes)</span></h2>
+        <p class="sub">A few true stories from your jobs, in your own words: a problem you solved, something you're
+          proud of, a tight deadline. Rough notes are fine. Cover letters are built around the story that fits each job,
+          and application questions like "Tell us about a time you..." are answered from them, so they say something
+          only you could say instead of restating your resume. Nothing is added to what you write, and resumes don't
+          use them. They're sent to the AI with letters and forms, so leave out anything private.</p>
+        <div id="stories"></div>
+        <div class="row"><button class="btn secondary" id="add-story">Add a story</button>
+          <button class="btn" id="save-stories">Save stories</button>
+          <span class="muted" id="stories-state"></span></div>
+      </div>
+      </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Saved answers</h2>
+      <p class="sub">Screening questions answered before are filled in again without asking the AI. Answers you type or change in the browser before submitting are saved as yours and always win over the AI's. Delete any you don't want reused.</p>
+      <div class="table-wrap">
+        <table><thead><tr><th>Question</th><th>Answer</th><th>From</th><th>Used</th><th></th></tr></thead>
+          <tbody id="answers"></tbody></table>
+      </div>
+      <p class="muted" id="answers-empty"></p>
     </div>
-  </div>
-
-  <div class="card" style="margin-top:16px">
-    <h2>Your profile</h2>
-    <p class="sub">Used to fill application forms, to score jobs and to keep tailored resumes honest. Each part
-      says what it's for; <a href="#" data-goto="guide" data-focus="g-profile" style="color:var(--accent)">Guide →
-      Your profile</a> explains more. With the browser engine, your name, contact details, address and any ID
-      numbers are sent to the AI only as placeholders.</p>
-    <form id="profile-form"></form>
-    <label class="choice"><input type="checkbox" id="skills-confirmed">
-      <span><b>My skills list is accurate</b>
-      <small>Every skill in the boxes above is a tool or skill I can really use. Resumes and cover letters may
-        mention these even when my resume doesn't. Until this is ticked, example skills left from older
-        versions' template (Python, JavaScript, Docker, AWS...) are ignored. Remove any you don't use first.</small></span></label>
-    <div class="row"><button class="btn" id="save-profile">Save profile</button></div>
-  </div>
-
-  <div class="card" style="margin-top:16px">
-    <h2>Saved answers</h2>
-    <p class="sub">Screening questions answered before are filled in again without asking the AI. Answers you type or change in the browser before submitting are saved as yours and always win over the AI's. Delete any you don't want reused.</p>
-    <div class="table-wrap">
-      <table><thead><tr><th>Question</th><th>Answer</th><th>From</th><th>Used</th><th></th></tr></thead>
-        <tbody id="answers"></tbody></table>
     </div>
-    <p class="muted" id="answers-empty"></p>
+      <div class="row setup-nav"><button class="btn secondary" type="button" id="step-back">← Back</button>
+        <button class="btn" type="button" id="step-next">Next</button></div>
+    </div>
   </div>
 </section>
 
@@ -296,7 +317,7 @@
         above the Minimum score automatically.</small></span></label>
     <div class="row">
       <label style="margin:0" title="Only jobs scoring at least this (1-10) get a tailored resume and cover letter">Minimum score <input type="number" id="min-score" value="7" min="1" max="10" style="width:70px"></label>
-      <label style="margin:0" title="How hard the checks on tailored resumes are. Lenient skips the AI fact-check (fewer requests).">Strictness
+      <label style="margin:0" title="How hard the checks on tailored resumes are. Lenient skips the AI fact-check (fewer requests).">Checks
         <select id="validation" style="width:auto">
           <option value="normal">normal</option><option value="lenient">lenient (fewest API calls)</option>
           <option value="strict">strict</option></select></label>
@@ -319,12 +340,12 @@
         <select id="rerun-step" style="width:auto">
           <option value="discover" id="rerun-discover">Discover: retry the searches that failed</option>
           <option value="discover_all">Discover: search every board again</option>
-          <option value="enrich">Enrich: get descriptions and links again</option>
+          <option value="enrich">Get full ads: get descriptions and links again</option>
           <option value="score">Score again</option>
           <option value="tailor">Tailor: write resume + cover letter again</option>
           <option value="cover">Cover letter only</option>
           <option value="review">Fact-check the documents again</option>
-          <option value="pdf">Pdf: make the PDFs again</option>
+          <option value="pdf">Make PDFs: make the PDFs again</option>
           <option value="ats">ATS check again</option>
           <option value="screen">Recruiter screen again</option></select></label>
       <button class="btn secondary" id="rerun-all">Run again</button>
@@ -339,7 +360,7 @@
         <dd>Searches LinkedIn, Indeed Australia and Jora with the job titles and places from Setup → Job search.
           Jobs outside your locations, or with an excluded title, are dropped. The same role listed on several sites
           is kept once (LinkedIn first, then Indeed, then Jora). SEEK isn't searched: its terms forbid it.</dd>
-        <dt>2. Enrich <span class="muted">(AI only when needed)</span></dt>
+        <dt>2. Get full ads <span class="muted">(AI only when needed)</span></dt>
         <dd>Opens each job's page to get the full description and the link to apply. Most pages are read without
           AI; the AI is asked only for pages it can't read otherwise.</dd>
         <dt>3. Score <span class="muted">(1 request per 10 jobs)</span></dt>
@@ -354,9 +375,9 @@
           plus a cover letter. It may change order, emphasis and wording, never facts. Code then checks every title,
           employer, date, skill and number against your real resume, and an AI fact-check reads the result. A draft
           that fails is written again (up to 4 drafts in all); if none passes, nothing is used (see "What the log means").</dd>
-        <dt>5. Cover <span class="muted">(only for older jobs)</span></dt>
+        <dt>5. Cover letters <span class="muted">(only for older jobs)</span></dt>
         <dd>Cover letters now come with step 4. This step only writes letters for jobs tailored before that.</dd>
-        <dt>6. Pdf <span class="muted">(no AI)</span></dt>
+        <dt>6. Make PDFs <span class="muted">(no AI)</span></dt>
         <dd>Turns both documents into A4 PDFs laid out for applicant tracking systems (plain, one column, standard
           headings). Each resume also gets an ATS score, shown on the Apply tab.</dd>
         <dt>Then: Apply tab</dt>
@@ -372,12 +393,12 @@
         <dt>Running a step again</dt>
         <dd>Each step skips jobs it has already done. <b>Run a step again for jobs already done</b> (under Run)
           repeats one step for every job not applied to yet; steps after Score only take jobs at or above the
-          Minimum score. For a single job, use <b>Run again…</b> on its row on the Apply tab. What a job has is kept
+          Minimum score. For a single job, use <b>More…</b> on its row on the Apply tab. What a job has is kept
           until the new version is ready: a failed re-score keeps the old score, and a cover letter that fails its
           checks keeps the old letter. <i>Fact-check again</i> is the AI review from step 4 on the documents the job
           has now (1 request); a job it flags keeps its documents and says what was found, so you can Redo it or
           apply as it is.</dd>
-        <dt>Strictness</dt>
+        <dt>Checks</dt>
         <dd><i>normal</i>: the usual checks. <i>strict</i>: overused words such as "leverage" also count as errors.
           <i>lenient</i>: skips the AI fact-check (about half the requests); the code checks still run.</dd>
       </dl>
@@ -399,11 +420,11 @@
           more senior title), or a draft broke a fixed rule (a missing section, a skill or employer that isn't in
           your resume). The last draft is kept so you can fix it, not lost. On the Apply tab it shows
           <span class="badge bad">⚠ Check before applying</span> with what was found; Apply asks you to confirm.
-          Fix it with <b>edit resume</b> / <b>edit cover letter</b> or <b>Redo</b>, then <b>Fact-check again</b>
+          Fix it with <b>edit resume</b> / <b>edit cover letter</b> or <b>More… → Write new documents</b>, then <b>Fact-check again</b>
           (Run again), or press <b>I've checked it</b> if what's flagged is actually true. Common when a job asks
           for more than your resume shows.</dd>
         <dt>[FAILED_JUDGE] / [FAILED_VALIDATION]</dt>
-        <dd>The same, for a job you pressed <b>Redo</b> on: its new drafts didn't pass, so it keeps the documents
+        <dd>The same, for a job you pressed <b>More… → Write new documents</b> on: its new drafts didn't pass, so it keeps the documents
           that did (a flagged draft never replaces checked ones). The line after it says what was wrong.</dd>
         <dt>[ERROR]</dt>
         <dd>A request failed (network, or the AI's reply couldn't be read).</dd>
@@ -421,7 +442,7 @@
           <b>Try again</b> on the job (Apply → All jobs).<br>
           2. <b>Press Try again.</b> Each try writes new drafts, and a borderline job often passes the second
           time.<br>
-          3. <b>Set Strictness to lenient</b> (above) before pressing <b>Run</b> or <b>Try again</b>. It skips the
+          3. <b>Set Checks to lenient</b> (above) before pressing <b>Run</b> or <b>Try again</b>. It skips the
           AI fact-check, the step that rejects "stretched" claims. The code checks still remove invented titles,
           employers, skills, tools and numbers, but a reworded duty that overstates what you did can get through,
           so read those resumes before you send them. It also halves the requests per job.<br>
@@ -455,6 +476,7 @@
         <a href="#" data-tick="none">none</a></span>
       <button class="btn" id="tailor-chosen" disabled>Tailor ticked jobs</button>
       <button class="btn secondary" id="skip-chosen" disabled>Skip ticked</button>
+      <span class="muted" id="choose-hint"></span>
     </div>
     <div class="table-wrap" style="margin-top:10px">
       <table><thead><tr><th></th><th>Score</th><th>Job</th><th>Why this score</th></tr></thead>
@@ -497,8 +519,12 @@
         <option value="score">Sort: best fit</option><option value="kind">Sort: job type</option>
         <option value="newest">Sort: newest</option><option value="applicants">Sort: fewest applicants</option></select>
       <button class="btn secondary" id="refresh-jobs">Refresh</button>
-      <button class="btn secondary" id="locate-jobs" title="Open each ready job in the browser and note where its application is (Greenhouse, Workday, SEEK...) and whether it needs an account. No AI requests.">Check where to apply</button>
-      <button class="btn secondary" id="redo-all" title="Rewrite every resume and cover letter not yet sent, with the current prompts and site preference (LinkedIn > Indeed > Jora)">Redo all documents</button>
+      <select id="jobs-more" class="more-menu" aria-label="More actions for all jobs">
+        <option value="">More…</option>
+        <option value="locate" title="Open each ready job in the browser and note where its application is (Greenhouse, Workday, SEEK...) and whether it needs an account. No AI requests.">Check where each job applies</option>
+        <option value="redo" title="Rewrite every resume and cover letter not yet sent, with the current prompts and site preference (LinkedIn > Indeed > Jora)">Write new documents for every job</option></select>
+      <button class="btn secondary" id="locate-jobs" hidden>Check where to apply</button>
+      <button class="btn secondary" id="redo-all" hidden>Redo all documents</button>
     </div>
     <details class="log-help"><summary>How to use this tab</summary>
       <dl>
@@ -527,7 +553,7 @@
         <dt>Applying yourself instead</dt>
         <dd>You don't have to use the Apply button. Click the job title to open the ad in your usual browser,
           download the <b>Resume</b> and <b>Cover letter</b> from this list (or copy text from them), and apply and
-          submit everything yourself. Then press <b>Mark applied</b> so the job moves to <i>Applied</i> and isn't
+          submit everything yourself. Then choose <b>More… → I applied myself</b> so the job moves to <i>Applied</i> and isn't
           offered again. The same PDFs for the job you're applying to are also in the <code>Jobapplier uploads</code>
           folder in your home folder.</dd>
         <dt>Using your own resume or cover letter</dt>
@@ -537,17 +563,17 @@
           tailoring, and its ATS score checks your file. It also works for a job whose drafts were rejected: give
           it your resume and it's ready to apply. <b>use generated</b> switches back. Your files are kept in the
           <code>own_documents</code> folder inside <code>.applypilot</code>.</dd>
-        <dt>Run again…</dt>
+        <dt>More…</dt>
         <dd>Repeats one step for that job: get the ad again, score again, write just the cover letter again,
           fact-check the documents again, make the PDFs again, or redo the ATS check. The confirmation says how many
-          AI requests it uses. To rewrite the resume and letter together, use <b>Redo</b>.</dd>
+          AI requests it uses. To rewrite the resume and letter together, use <b>More… → Write new documents</b>.</dd>
         <dt>Edit and Reads human</dt>
         <dd><b>edit resume</b> / <b>edit cover letter</b> under a job's documents opens the text: change it in your own
           words and the PDF is made again. The <b>Reads human</b> badge flags what may make the documents sound
           AI-written; hover it for details. See Guide → Sounding like you, not an AI.</dd>
         <dt>Redo and Try again</dt>
-        <dd><b>Redo</b> rewrites a job's resume and cover letter (for example after you update your resume or
-          profile); the old ones stay until the new ones pass the checks. <b>Redo all documents</b> does it for
+        <dd><b>More… → Write new documents</b> rewrites a job's resume and cover letter (for example after you update your resume or
+          profile); the old ones stay until the new ones pass the checks. <b>More… → Write new documents for every job</b> does it for
           every job you haven't applied to. Each costs about 2 AI requests per job.</dd>
       </dl>
     </details>
@@ -576,7 +602,7 @@
         <dt>Skills you don't have</dt>
         <dd>Hover also lists what the ad asks for that isn't in your resume. These don't lower the score and are
           never added: putting them in would be untrue. If you do have one, add it to your resume or your profile's
-          skills list, then <b>Redo</b>.</dd>
+          skills list, then <b>More… → Write new documents</b>.</dd>
       </dl>
     </details>
     <details class="log-help"><summary>What the recruiter screen means</summary>
@@ -590,15 +616,15 @@
         <dt>Not shown in the resume</dt>
         <dd>Hover the badge for the ad's must-haves the resume doesn't show. The screen never feeds back into
           tailoring, so nothing is invented to fill a gap: if you really have one, add it to your resume or profile,
-          then <b>Redo</b>. A citizenship or clearance requirement is listed when the resume doesn't state it, without
+          then <b>More… → Write new documents</b>. A citizenship or clearance requirement is listed when the resume doesn't state it, without
           lowering the score.</dd>
         <dt>Reading it</dt>
-        <dd>Employers' screeners vary (keyword ranking, an AI, a person skimming), so it's an estimate. "(old)" means
+        <dd>Employers' screeners vary (keyword ranking, an AI, a person skimming), so it's an estimate. "needs re-check" means
           the resume changed since: click the badge to screen it again.</dd>
       </dl>
     </details>
     <div class="table-wrap">
-      <table><thead><tr><th>Score</th><th>Job</th><th>Status</th><th>Documents</th><th>Checks</th><th></th></tr></thead>
+      <table id="jobs-table"><thead><tr><th>Score</th><th>Job</th><th>Status</th><th>Documents</th><th>Checks</th><th></th></tr></thead>
         <tbody id="jobs"></tbody></table>
     </div>
     <p class="muted" id="jobs-empty"></p>
@@ -665,7 +691,7 @@
       <li><b>What jobs to look for.</b> Your city (e.g. <i>Sydney, NSW</i>), the job titles you want, and words to
         skip (e.g. <i>Senior, Lead, Intern</i>). Press <b>Save search</b>.</li>
       <li><b>Your profile.</b> The answers application forms ask for: contact details, work rights, notice period,
-        salary, and your skills. Replace the example values, take the time to fill in the <b>skills</b> list
+        salary, and your skills. Fill in the empty boxes (the grey text is only an example), take the time to fill in the <b>skills</b> list
         properly (it makes tailored resumes better; <a href="#g-skills">see why</a>), tick <b>My skills list is
         accurate</b>, and press <b>Save profile</b>.</li>
     </ol>
@@ -727,7 +753,7 @@
       <li><b>Profiles started on an older version</b> may still hold the old template's example skills (Python,
         JavaScript, Docker, AWS…): remove any that aren't really yours, then tick <b>My skills list is accurate</b>.
         Until it's ticked, those examples are ignored so they can't end up on a resume by accident.</li>
-      <li><b>After changing it</b>, use <b>Redo</b> on jobs you haven't applied to (or <b>Redo all documents</b>) to
+      <li><b>After changing it</b>, use <b>More… → Write new documents</b> on jobs you haven't applied to (or <b>More… → Write new documents for every job</b>) to
         get resumes that use the new list. Hovering the ATS badge shows skills an ad wanted that you didn't list:
         if you do have one, add it here.</li>
     </ul>
@@ -764,9 +790,9 @@
       run takes from a few minutes to half an hour, depending on how many searches you have.</p>
     <ol>
       <li><b>Discover</b> searches the job boards (no AI).</li>
-      <li><b>Enrich</b> opens each job to get the full description and the link to apply.</li>
+      <li><b>Get full ads</b> opens each job to get the full description and the link to apply.</li>
       <li><b>Score</b> rates each job 1–10 against your resume and profile, with the reason.</li>
-      <li><b>Tailor</b> and <b>Cover</b> write the documents, and <b>Pdf</b> makes the PDFs you upload.</li>
+      <li><b>Tailor</b> and <b>Cover letters</b> write the documents, and <b>Make PDFs</b> makes the PDFs you upload.</li>
     </ol>
     <p>With <b>Let me choose which jobs get tailored</b> ticked (the default), Run stops after scoring so you can pick
       the jobs (next step). Untick it to have every job at or above the <b>Minimum score</b> tailored automatically.</p>
@@ -800,7 +826,7 @@
     </ol>
     <p><b>With Claude Code or Codex:</b> press <b>Apply</b> and the agent fills in the application in its own Chrome
       window, page by page, then stops at the final Submit. When the Find jobs log says it's ready, check every page
-      in that window, click Submit yourself, close the window, and press <b>Mark applied</b> on the job. The job
+      in that window, click Submit yourself, close the window, and choose <b>More… → I applied myself</b> on the job. The job
       shows as <i>Saved for later</i> until you do.</p>
     <p><b>Employer accounts:</b> Workday, PageUp, iCIMS and similar sites need an account with each employer. The app
       types your email but never a password: sign up or sign in in the browser, then <b>Fill this page again</b>.
@@ -810,7 +836,7 @@
 
     <h3 id="g-yourself">Applying yourself instead</h3>
     <p>You never have to use the Apply button. Click the job title to open the ad in your usual browser, download the
-      <b>Resume</b> and <b>Cover letter</b> from the list, apply your own way, then press <b>Mark applied</b> so the
+      <b>Resume</b> and <b>Cover letter</b> from the list, apply your own way, then choose <b>More… → I applied myself</b> so the
       job moves to <i>Applied</i>.</p>
     <p>To send <b>your own</b> resume or letter for a job, use <b>use my own resume</b> / <b>use my own cover
       letter</b> under its documents (PDF or Word). Apply then uploads yours, and its ATS check reads your file.
@@ -818,11 +844,11 @@
 
     <h3 id="g-redo">Redo, Try again and Run again</h3>
     <ul>
-      <li><b>Redo</b> (on a job) rewrites its resume and cover letter, e.g. after you improve your resume or profile.
-        The old ones stay until the new ones pass the checks. <b>Redo all documents</b> does every job not yet
+      <li><b>More… → Write new documents</b> (on a job) rewrites its resume and cover letter, e.g. after you improve your resume or profile.
+        The old ones stay until the new ones pass the checks. <b>More… → Write new documents for every job</b> does every job not yet
         applied to.</li>
       <li><b>Try again</b> appears on a job whose drafts were rejected; it writes new ones now.</li>
-      <li><b>Run again…</b> (menu on a job) repeats one step for that job: get the ad again, score again, write just
+      <li><b>More…</b> (menu on a job) repeats one step for that job: get the ad again, score again, write just
         the cover letter again, fact-check the documents again, remake the PDFs, or redo the ATS check.</li>
       <li><b>Run a step again for jobs already done</b> (on Find jobs, under Run) does the same for every job not
         applied to yet. <i>Discover: retry the searches that failed</i> repeats only the searches a job board
@@ -837,7 +863,7 @@
       <li>Make your resume and profile complete: add real experience, tools and achievements you left out, list every
         skill you really use, and tick <b>My skills list is accurate</b>. Then <b>Try again</b>.</li>
       <li>Press <b>Try again</b>: a borderline job often passes the second time.</li>
-      <li>Set <b>Strictness</b> (Find jobs) to <i>lenient</i>. It skips the AI fact-check; the code checks still
+      <li>Set <b>Checks</b> (Find jobs) to <i>lenient</i>. It skips the AI fact-check; the code checks still
         remove invented titles, employers, skills and numbers. Read those resumes before you send them.</li>
       <li>Skip jobs you can't honestly match: add words like <i>Senior</i> to <i>Skip jobs whose title contains</i>,
         or raise the Minimum score.</li>
@@ -848,7 +874,7 @@
     <p>Recruiters read a lot of generated applications, and what puts them off is text that's generic, samey or
       obviously copied from the ad. Four things help:</p>
     <ul>
-      <li><b>Tailoring style</b> (Find jobs, next to Strictness). <i>Full rewrite</i> rewords bullets and the summary
+      <li><b>Tailoring style</b> (Find jobs, next to Checks). <i>Full rewrite</i> rewords bullets and the summary
         for each ad: the best keyword match. <i>Light touch</i> keeps your bullets word for word, only swapping in the
         ad's term for the same thing and reordering, and changes at most one sentence of your summary. Resumes then
         read like you wrote them, because you did. A light-touch draft that rewrote too much is sent back.</li>
@@ -895,7 +921,7 @@
         own words and the PDF is made again, with the ATS and Reads human checks. One sentence that only you would
         write often does more than any setting. Your edits aren't fact-checked, so keep them true.</li>
     </ul>
-    <p>Settings apply to documents written from then on; use <b>Redo</b> for ones you already have.</p>
+    <p>Settings apply to documents written from then on; use <b>More… → Write new documents</b> for ones you already have.</p>
 
     <h3 id="g-ats">The ATS score</h3>
     <p>Most employers put applications through an applicant tracking system (Workday, SuccessFactors, PageUp,
@@ -910,9 +936,9 @@
       <tbody>
         <tr><td>Discover (LinkedIn, Indeed)</td><td>none</td></tr>
         <tr><td>Discover (Jora)</td><td>about 2 the first time, then none</td></tr>
-        <tr><td>Enrich</td><td>only for pages it can't read otherwise</td></tr>
+        <tr><td>Get full ads</td><td>only for pages it can't read otherwise</td></tr>
         <tr><td>Score</td><td>about 1 per 10 jobs</td></tr>
-        <tr><td>Tailor (resume + cover letter)</td><td>about 2 per job (1 with lenient strictness)</td></tr>
+        <tr><td>Tailor (resume + cover letter)</td><td>about 2 per job (1 with Checks set to lenient)</td></tr>
         <tr><td>Recruiter screen</td><td>2 per job (1 after a Redo); none when set to "only when I press it"</td></tr>
         <tr><td>Apply (browser engine)</td><td>a few per application, only for questions it hasn't seen</td></tr>
       </tbody>
@@ -969,7 +995,7 @@
       <dt>A job shows "No documents"</dt>
       <dd>Its drafts failed the fact checks. See <a href="#g-more">Getting more jobs tailored</a>.</dd>
       <dt>"Ready, but the fact-check flagged it"</dt>
-      <dd>A fact-check run again found a problem. Hover the status to read it, then <b>Redo</b> the job or apply with
+      <dd>A fact-check run again found a problem. Hover the status to read it, then <b>More… → Write new documents</b> the job or apply with
         the documents as they are.</dd>
       <dt>The browser doesn't open, or opens and closes</dt>
       <dd>Setup → Browser → <b>Test browser</b>; if that fails, <b>Install browser</b>. Close the <i>Log in to

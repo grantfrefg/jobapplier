@@ -18,7 +18,9 @@ function toast(msg, bad = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.style.display = "none"), 3500);
 }
 async function guarded(fn, okMsg) {
-  try { await fn(); if (okMsg) toast(okMsg); } catch (e) { toast(e.message, true); }
+  const panel = clickedPanel;  // the Setup step whose button started this (set as the click began)
+  try { await fn(); if (okMsg) toast(okMsg); if (panel) markSaved(panel); return true; }
+  catch (e) { toast(e.message, true); return false; }
 }
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
@@ -51,9 +53,78 @@ document.addEventListener("click", (e) => {
   e.preventDefault();
   showTab(a.dataset.goto);
   const target = a.dataset.focus && document.getElementById(a.dataset.focus);
+  const panel = target && target.closest(".setup-panel");
+  if (panel) showStep(panel.dataset.step, true);
   if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
   else window.scrollTo(0, 0);
 });
+
+// ---------- setup steps: one part of Setup at a time, with a menu ----------
+// Setup was one 6,500px page with nine Save buttons; the step that matters most (industry and skills)
+// sat 4,000px down, and it was easy to fill a card in and scroll on without saving.
+let clickedPanel = null;
+document.addEventListener("click", (e) => {  // capture: runs before the button's own handler
+  clickedPanel = e.target.closest && e.target.closest("button") ? e.target.closest(".setup-panel") : null;
+  setTimeout(() => (clickedPanel = null));
+}, true);
+const PAIRED_STEPS = { skills: "profile", profile: "skills" };  // one Save stores both parts of the profile
+function markSaved(panel) {
+  delete panel.dataset.dirty;
+  const pair = PAIRED_STEPS[panel.dataset.step];
+  if (pair) delete document.querySelector(`.setup-panel[data-step="${pair}"]`).dataset.dirty;
+  renderSteps();
+}
+function markDirty(e) {
+  const panel = e.target.closest(".setup-panel");
+  if (!panel || panel.dataset.autosave || e.target.closest("#answers") || e.target.type === "file") return;
+  if (!panel.dataset.dirty) { panel.dataset.dirty = "1"; renderSteps(); }
+}
+document.addEventListener("input", markDirty);
+document.addEventListener("change", markDirty);
+const steps = () => $$(".setup-panel");
+let currentStep = null;
+function stepDone(step) {
+  const c = (status && status.checks) || {};
+  return { ai: !!c.llm_key, resume: !!c.resume_txt, profile: !!c.profile, search: !!c.searches,
+           skills: !!c.profile && !!(status && status.industry) && !((status && status.example_skills) || []).length,
+         }[step];
+}
+function renderSteps() {
+  $("#setup-steps").replaceChildren(...steps().map((p, i) => {
+    const done = stepDone(p.dataset.step);
+    return el("button", { type: "button", class: "setup-step" + (p.dataset.step === currentStep ? " active" : ""),
+                          "aria-current": p.dataset.step === currentStep ? "step" : false,
+                          onclick: () => showStep(p.dataset.step) },
+      el("span", { class: "step-mark" + (done ? " done" : "") }, done ? "✓" : String(i + 1)),
+      el("span", {}, p.dataset.title),
+      p.dataset.dirty ? el("span", { class: "step-unsaved", title: "Changes not saved yet" }, "unsaved") : "");
+  }));
+}
+function showStep(step, force = false) {
+  const all = steps(), from = all.find((p) => p.dataset.step === currentStep);
+  if (!force && from && from.dataset.dirty && step !== currentStep &&
+      !confirm(`"${from.dataset.title}" has changes you haven't saved. Leave without saving?`)) return;
+  if (!all.some((p) => p.dataset.step === step)) step = all[0].dataset.step;
+  currentStep = step;
+  all.forEach((p) => p.classList.toggle("active", p.dataset.step === step));
+  const i = all.findIndex((p) => p.dataset.step === step);
+  $("#step-back").style.visibility = i > 0 ? "" : "hidden";
+  $("#step-next").style.visibility = i < all.length - 1 ? "" : "hidden";
+  if (i < all.length - 1) $("#step-next").textContent = "Next: " + all[i + 1].dataset.title + " →";
+  try { localStorage.setItem("ap-step", step); } catch {}
+  renderSteps();
+}
+function moveStep(by) {
+  const all = steps(), i = all.findIndex((p) => p.dataset.step === currentStep);
+  showStep(all[Math.max(0, Math.min(all.length - 1, i + by))].dataset.step);
+  $(".setup-layout").scrollIntoView({ block: "start" });
+}
+$("#step-back").addEventListener("click", () => moveStep(-1));
+$("#step-next").addEventListener("click", () => moveStep(1));
+window.addEventListener("beforeunload", (e) => {
+  if (steps().some((p) => p.dataset.dirty)) { e.preventDefault(); e.returnValue = ""; }
+});
+{ let saved = null; try { saved = localStorage.getItem("ap-step"); } catch {} showStep(saved || "ai", true); }
 
 // ---------- status ----------
 async function refreshStatus() {
@@ -65,9 +136,6 @@ async function refreshStatus() {
   eb.textContent = local ? "Browser engine (" + (status.provider_name || "no AI key") + ", " + status.local_model + ")"
     : status.engine === "codex" ? "Codex engine" : "Claude Code engine";
   eb.className = "badge " + (local ? "ok" : "");
-  const tb = $("#tier-badge");
-  tb.textContent = "Tier " + status.tier + ": " + status.tier_label;
-  tb.className = "badge " + (status.tier === 3 ? "ok" : "warn");
   $("#data-dir").textContent = status.data_dir;
   $$(".data-dir").forEach((c) => (c.textContent = status.data_dir));
   const b = status.budget, bb = $("#budget-badge");
@@ -82,7 +150,6 @@ async function refreshStatus() {
   }
   document.body.classList.toggle("desktop", status.desktop);
   $("#quit").style.display = status.desktop ? "" : "none";
-  tb.style.display = status.desktop ? "none" : "";
   if (status.desktop) {
     $("#engine-sub").textContent = "Choose how applications get filled in, and the AI that reads job forms and " +
       "your resume. Gemini is free; OpenAI and Claude use your own paid key.";
@@ -91,27 +158,44 @@ async function refreshStatus() {
   const c = status.checks;
   const items = [
     [status.provider && status.provider.endsWith("_cli") ? "AI ready (" + status.provider_name + ")" : "AI key saved",
-     c.llm_key],
-    ["Resume text", c.resume_txt],
-    ["Resume PDF", c.resume_pdf],
-    ["Profile", c.profile],
+     c.llm_key, "ai"],
+    ["Resume text", c.resume_txt, "resume"],
+    ["Resume PDF (optional)", c.resume_pdf, "resume"],
+    ["Profile", c.profile, "profile"],
     [status.industry ? "Industry: " + status.industry
-       : "Industry: choose yours in Your profile (it sets your skill boxes)", c.profile && !!status.industry],
+       : "Industry: choose yours (it sets your skill boxes)", c.profile && !!status.industry, "skills"],
     [status.example_skills && status.example_skills.length
        ? "Skills list: remove the examples you don't use (" + status.example_skills.join(", ") +
          "), then tick 'My skills list is accurate'" : "Skills list",
-     c.profile && !(status.example_skills || []).length],
-    ["Job search", c.searches],
-    local ? ["Browser ready", c.playwright && c.browser]
-      : [(status.engine === "codex" ? "Codex" : "Claude Code") + " CLI found", c.agent_cli],
+     c.profile && !(status.example_skills || []).length, "skills"],
+    ["Job search", c.searches, "search"],
+    local ? ["Browser ready", c.playwright && c.browser, "ai"]
+      : [(status.engine === "codex" ? "Codex" : "Claude Code") + " CLI found", c.agent_cli, "ai"],
   ];
-  $("#checklist").replaceChildren(...items.map(([t, ok]) => el("li", { class: ok ? "done" : "" }, t)));
+  $("#checklist").replaceChildren(...items.map(([t, ok, step]) => el("li", { class: ok ? "done" : "" },
+    step ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); showStep(step); } }, t) : t)));
+  renderSteps();
+  // "Tier 3: Full Auto-Apply" meant nothing to people: the badge now only says how much of Setup is left
+  const left = items.filter(([t, ok]) => !ok && !t.includes("(optional)")).length;
+  const tb = $("#tier-badge");
+  tb.textContent = left === 1 ? "Setup: 1 thing left" : `Setup: ${left} things left`;
+  tb.className = "badge warn";
+  tb.style.display = left ? "" : "none";
 
   const s = status.stats;
   $("#stats").replaceChildren(...[
     ["Found", s.total], ["Scored", s.scored], ["Tailored", s.tailored],
     ["Cover letters", s.with_cover_letter], ["Ready", s.ready_to_apply], ["Applied", s.applied],
-  ].map(([l, v]) => el("div", { class: "stat" }, el("b", {}, String(v)), el("span", {}, l))));
+  ].map(([l, v]) => {
+    // Each tile opens the list it counts
+    const [tab, view] = { Found: ["apply", "all"], Scored: ["find", ""], Tailored: ["apply", "all"],
+                          "Cover letters": ["apply", "all"], Ready: ["apply", "ready"], Applied: ["apply", "applied"] }[l];
+    return el("button", { type: "button", class: "stat", title: "Show these jobs", onclick: () => {
+      if (view) $("#job-view").value = view;
+      showTab(tab);
+      if (tab === "find") $("#choose-card").scrollIntoView({ behavior: "smooth", block: "start" });
+    } }, el("b", {}, String(v)), el("span", {}, l));
+  }));
 }
 
 // ---------- setup: settings ----------
@@ -297,7 +381,7 @@ const PROFILE_SECTIONS = {
     "ATS keyword searches look for). Leave out anything you couldn't talk about in an interview.",
   resume_facts: "Checks that keep tailored resumes honest. Employers and the university listed here must " +
     "appear in every tailored resume (a draft that drops one is rejected); projects and real numbers " +
-    "(\"cut costs 30%\") can be quoted. Use only what's in your resume; clear the examples if unsure.",
+    "(\"cut costs 30%\") can be quoted. Use only what's in your resume; leave a box empty if unsure.",
   eeo_voluntary: "Optional diversity questions some forms ask. \"Prefer not to say\" is always fine; these are " +
     "only used to answer those questions.",
 };
@@ -328,7 +412,28 @@ const PROFILE_FIELDS = {
   "resume_facts.real_metrics": "Numbers from your resume the writer may use, e.g. 30% cost reduction.",
 };
 const PROFILE_KEY_SECTIONS = new Set(["skills_boundary"]);
+const SECTION_NAMES = { personal: "About you", work_authorization: "Work rights", availability: "Availability",
+                        compensation: "Salary", experience: "Experience", resume_facts: "Facts every resume keeps",
+                        eeo_voluntary: "Diversity questions (optional)" };
 const FIELD_LABELS = {
+  "personal.full_name": "Full name", "personal.password": "Password for job sites", "personal.address": "Street address",
+  "personal.province_state": "State or region", "personal.postal_code": "Postcode", "personal.linkedin_url": "LinkedIn URL",
+  "personal.github_url": "GitHub URL", "personal.portfolio_url": "Portfolio URL", "personal.website_url": "Website",
+  "work_authorization.legally_authorized_to_work": "Allowed to work here",
+  "work_authorization.require_sponsorship": "Need visa sponsorship",
+  "work_authorization.work_permit_type": "Citizenship or visa",
+  "availability.available_for_full_time": "Want full-time work", "availability.available_for_contract": "Want contract work",
+  "availability.drivers_licence": "Driver's licence",
+  "compensation.salary_expectation": "Expected salary", "compensation.salary_currency": "Currency",
+  "compensation.salary_range_min": "Minimum salary", "compensation.salary_range_max": "Maximum salary",
+  "compensation.currency_conversion_note": "Pay in other currencies (note)",
+  "experience.years_of_experience_total": "Years of experience", "experience.education_level": "Highest education",
+  "experience.target_role": "Role you want",
+  "resume_facts.preserved_companies": "Employers every resume must keep",
+  "resume_facts.preserved_projects": "Projects to keep", "resume_facts.preserved_school": "University or school",
+  "resume_facts.real_metrics": "Real numbers you can quote",
+  "eeo_voluntary.aboriginal_or_torres_strait_islander": "Aboriginal or Torres Strait Islander",
+  "eeo_voluntary.disability_status": "Disability", "eeo_voluntary.race_ethnicity": "Ethnicity",
   "work_authorization.course_end": "Course ends (MM/YYYY)",
   "work_authorization.study_level": "Course level",
   "work_authorization.post_study_visa": "Visa after your course",
@@ -336,6 +441,7 @@ const FIELD_LABELS = {
 
 let skillLayouts = {};  // industry -> [[profile key, examples], ...] (applypilot/industries.py)
 let templateSkills = new Set();  // the profile template's example skills (now or before), lower case
+let profileHints = {};  // "section.key" -> an example shown greyed out in the empty box
 
 // The skill boxes for an industry: its own boxes, plus any other saved box that holds skills of yours
 // (marked "from another field"), so switching industry never loses what you typed. A box from another
@@ -403,7 +509,8 @@ function profileField(path, value, options, numbers, examples = "") {
   } else {
     input = el("input", { id, type: numbers.includes(path) ? "number" : type, "data-path": path,
                           "data-list": isList ? "1" : false, min: numbers.includes(path) ? "0" : false,
-                          value: isList ? value.join(", ") : String(value ?? "") });
+                          value: isList ? value.join(", ") : String(value ?? ""),
+                          placeholder: profileHints[path] ? "e.g. " + profileHints[path] : false });
   }
   const help = PROFILE_FIELDS[path] || (examples ? "e.g. " + examples : "");
   return el("div", {}, label, input, help ? el("small", { class: "help" }, help) : "");
@@ -411,7 +518,7 @@ function profileField(path, value, options, numbers, examples = "") {
 
 function currentSkills() {
   const out = {};
-  for (const input of document.querySelectorAll('#profile-form [data-path^="skills_boundary."]')) {
+  for (const input of document.querySelectorAll('#profile-form [data-path^="skills_boundary."], #skills-slot [data-path^="skills_boundary."]')) {
     out[input.dataset.path.split(".")[1]] = input.value.split(",").map((v) => v.trim()).filter(Boolean);
   }
   return out;
@@ -419,8 +526,9 @@ function currentSkills() {
 
 async function loadProfile() {
   const { profile, options = {}, numbers = [], skills_confirmed = false, skill_layouts = {},
-          template_skills = [] } = await api("/api/profile");
+          template_skills = [], hints = {} } = await api("/api/profile");
   skillLayouts = skill_layouts;
+  profileHints = hints;
   templateSkills = new Set(template_skills);
   $("#skills-confirmed").checked = skills_confirmed;
   const form = $("#profile-form");
@@ -434,7 +542,7 @@ async function loadProfile() {
     else for (const [key, value] of Object.entries(fields)) box.append(profileField(section + "." + key, value, options, numbers));
     form.append(el("fieldset", { class: PROFILE_KEY_SECTIONS.has(section) ? "key" : "" },
       el("legend", {}, section === "skills_boundary" ? "Your industry and skills (the most important part for tailoring)"
-                                                     : human(section)),
+                                                     : SECTION_NAMES[section] || human(section)),
       PROFILE_SECTIONS[section] ? el("p", { class: "why" }, PROFILE_SECTIONS[section]) : "", box));
   }
   // Course end, study level and the visa after it only matter on a student visa: shown just then
@@ -452,7 +560,7 @@ async function loadProfile() {
     // Industry and skills first: they matter most (tailoring may only name skills from here), and the
     // "My skills list is accurate" tick sits with them
     const fieldset = skills.closest("fieldset");
-    form.prepend(fieldset);
+    $("#skills-slot").replaceChildren(fieldset);  // its own Setup step
     fieldset.append($("#skills-confirmed").closest("label"));
   }
   if (ind && skills) {
@@ -462,10 +570,11 @@ async function loadProfile() {
       skills.replaceChildren(...skillBoxes(ind.pick.value, currentSkills(), options, numbers));
     });
   }
+  shortenHelp($("#tab-setup"));
 }
-$("#save-profile").addEventListener("click", () => guarded(async () => {
+const saveProfile = () => guarded(async () => {
   const out = {};
-  for (const input of $$("#profile-form [data-path]")) {
+  for (const input of $$("#profile-form [data-path], #skills-slot [data-path]")) {
     const [section, key] = input.dataset.path.split(".");
     out[section] ??= {};
     out[section][key] = input.dataset.list
@@ -473,7 +582,9 @@ $("#save-profile").addEventListener("click", () => guarded(async () => {
   }
   out.skills_confirmed = $("#skills-confirmed").checked;
   await post("/api/profile", out); await refreshStatus();
-}, "Profile saved"));
+}, "Profile saved");
+$("#save-profile").addEventListener("click", saveProfile);
+$$(".save-profile").forEach((b) => b.addEventListener("click", saveProfile));
 
 // ---------- setup: your writing ----------
 async function loadWriting() {
@@ -638,6 +749,8 @@ async function loadAnswers() {
 
 // ---------- find jobs ----------
 const STAGES = ["discover", "enrich", "score", "tailor", "cover", "pdf", "screen"];
+const STAGE_NAMES = { discover: "Discover", enrich: "Get full ads", score: "Score", tailor: "Tailor",
+                      cover: "Cover letters", pdf: "Make PDFs", screen: "Recruiter screen" };
 const STAGE_HELP = {
   discover: "Search the job boards for new jobs (no AI)",
   enrich: "Get each job's full description and application link",
@@ -650,7 +763,7 @@ const STAGE_HELP = {
 };
 $("#stage-boxes").replaceChildren(...STAGES.map((s) =>
   el("label", { class: "choice", style: "margin:0", title: STAGE_HELP[s] },
-    el("input", { type: "checkbox", value: s, checked: true }), s === "screen" ? "Recruiter screen" : human(s))));
+    el("input", { type: "checkbox", value: s, checked: true }), STAGE_NAMES[s])));
 $$("#stage-boxes input").forEach((b) => b.addEventListener("change", () => (b.dataset.was = b.checked ? "on" : "off")));
 // Choosing jobs yourself: Run doesn't tailor; "Tailor ticked jobs" does, for the ticked ones only
 const CHOSEN_STAGES = ["tailor", "cover"];
@@ -693,7 +806,8 @@ async function pollPipeline() {
   const log = $("#pipeline-log");
   if (t.log.length !== lastLogLen) {
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.textContent = t.log.join("\n") || "Nothing has run yet.";
+    log.textContent = t.log.join("\n") || "Nothing has run yet. Press Run and the progress shows here.";
+    log.classList.toggle("idle", !t.log.length && !t.running);
     if (atBottom) log.scrollTop = log.scrollHeight;
     lastLogLen = t.log.length;
   }
@@ -714,6 +828,7 @@ function chooseCounts() {
   t.textContent = n ? "Tailor ticked jobs (" + n + ")" : "Tailor ticked jobs";
   t.disabled = !n || (lastTask && lastTask.running);
   t.title = n ? "About " + 2 * n + " AI requests" : "";
+  $("#choose-hint").textContent = n || !chooseJobs.length ? "" : "Tick jobs below to tailor them";
   $("#skip-chosen").textContent = skipped ? "Put back ticked" : "Skip ticked";
   $("#skip-chosen").disabled = !n;
 }
@@ -748,7 +863,7 @@ async function loadChoose() {
         j.score_keywords ? el("div", { style: "margin-top:4px" }, el("b", {}, "Matches: "), j.score_keywords) : ""));
   }));
   $("#choose-empty").textContent = chooseJobs.length ? "" : view === "skipped" ? "No skipped jobs."
-    : unscoredNote() || "Nothing to choose from yet. Run the Discover, Enrich and Score steps above first.";
+    : unscoredNote() || "Nothing to choose from yet. Run the Discover, Get full ads and Score steps above first.";
   chooseCounts();
 }
 $("#choose-view").addEventListener("change", loadChoose);
@@ -779,6 +894,15 @@ $("#skip-chosen").addEventListener("click", () => guarded(async () => {
 }));
 
 // ---------- apply ----------
+// The status as a coloured badge, with any detail (why it failed) underneath
+function statusCell(text, j) {
+  const [head, ...rest] = text.split(": ");
+  const tone = j.applied_at ? "ok" : /^Failed|^No documents/.test(text) ? "bad"
+    : isFlagged(j) || j.apply_status === "manual" ? "warn" : j.tailored && !j.duplicate_of ? "ok" : "";
+  const short = isFlagged(j) && !j.applied_at && !j.apply_status ? "Check first" : head;
+  return el("span", {}, el("span", { class: "status-badge " + tone }, short),
+    rest.length || short !== head ? el("span", { class: "status-detail" }, short !== head ? text : rest.join(": ")) : "");
+}
 const ACCOUNT_LABEL = { no: "no account", board: "job board login", yes: "account needed", unknown: "not sure" };
 const ACCOUNT_HELP = {
   no: "Fill in and submit, no sign-in.",
@@ -848,7 +972,7 @@ function screenBadge(j) {
   lines.push((s.own ? "Your own resume for this job: " : "Tailored resume: ") + t.score + "/10 (" + SCREEN_VERDICT[t.verdict] + ")");
   const lost = s.lost || [];
   if (s.dropped) lines.push("", "⚠ The tailored resume screens " + (b.score - t.score) + " points lower than your " +
-    "base resume: tailoring may have dropped something. Compare the two, or Redo with Tailoring style = light " +
+    "base resume: tailoring may have dropped something. Compare the two, or More… → Write new documents with Tailoring style = light " +
     "touch (it keeps your own bullets).");
   else if (b && t.score < b.score) lines.push("", "1 point lower than your base resume: within a screen's normal " +
     "variation.");
@@ -860,7 +984,7 @@ function screenBadge(j) {
   if (t.noticed.length) lines.push("", "A recruiter would notice:", ...t.noticed.map((x) => "- " + x));
   if (s.stale) lines.push("", "The resume changed since this screen: click to screen it again.");
   else lines.push("", "Click to screen it again (two AI requests).");
-  const label = "Screen " + (b ? b.score + " → " : "") + t.score + (s.dropped ? " ⚠" : "") + (s.stale ? " (old)" : "");
+  const label = "Screen " + (b ? b.score + " → " : "") + t.score + (s.dropped ? " ⚠" : "") + (s.stale ? " · needs re-check" : "");
   return el("span", { class: "badge " + (t.verdict === "advance" && !s.stale && !s.dropped ? "ok" : "warn"),
     title: lines.join("\n"),
     style: "cursor:pointer", onclick: () => runScreen(j) }, label);
@@ -884,7 +1008,7 @@ function isFlagged(j) {
 function flagHelp(j) {
   return ["Check before applying. The fact-check found:", "", j.tailor_issues || "(no details)", "",
     "The documents are kept so you can fix them: \"edit resume\" / \"edit cover letter\" to change what's wrong, " +
-    "or Redo for a new draft. Then \"Fact-check again\" (Run again), or \"I've checked it\" if it's actually true."
+    "or More… → Write new documents for a new draft. Then More… → \"Fact-check again\", or \"I've checked it\" if it's actually true."
   ].join("\n");
 }
 function flagBadge(j) {
@@ -902,7 +1026,7 @@ function humanBadge(h) {
   const lines = ["Reads human: a check for what makes a resume or letter sound AI-written (no AI used)."];
   if (h.own_words != null) lines.push("", h.own_words + "% of the resume's bullets are in your own words.");
   if (h.issues.length) lines.push("", "To look at:", ...h.issues.map((i) => "- " + i),
-    "", "Fix: Edit the text, Redo with Tailoring style = light touch, or add Your writing in Setup.");
+    "", "Fix: Edit the text, More… → Write new documents with Tailoring style = light touch, or add Your writing in Setup.");
   else lines.push("", "Nothing stands out.");
   return el("span", { class: "badge " + (h.issues.length ? "warn" : "ok"), title: lines.join("\n"),
     style: "cursor:help" }, h.issues.length ? "Reads human: " + h.issues.length + " to look at" : "Reads human");
@@ -957,7 +1081,7 @@ function tailorHelp(j) {
   const left = 5 - j.tailor_attempts;
   lines.push("", left > 0 ? "Tried " + j.tailor_attempts + " of 5 times; it's tried again on the next run."
                           : "Tried 5 times; it won't be tried again automatically.",
-             "Try again retries it now (with the Strictness set on Find jobs; lenient lets more through).",
+             "Try again retries it now (with the Checks set on Find jobs; lenient lets more through).",
              "More ways to get it tailored: Find jobs → What the log means → Getting more jobs tailored.");
   return lines.join("\n");
 }
@@ -1005,35 +1129,37 @@ async function loadJobs() {
         startApply(j.url);
       } }, "Apply"));
     }
-    if (j.tailored && !j.applied_at && !j.duplicate_of) {
-      actions.push(" ", el("button", { class: "btn secondary", disabled: busy && applyState.job && applyState.job.url === j.url,
-        title: "You applied to this one yourself (outside the app's browser): move it to Applied",
-        onclick: () => confirm("Mark \"" + (j.title || "this job") + "\" as applied?") && guarded(async () => {
+    // Apply is the one main button; everything else is in one "More…" menu (Mark applied, Redo, Run again
+    // and Reset used to sit side by side and were hard to tell apart)
+    const more = [];  // [label, title, action]
+    if (j.tailored && !j.applied_at && !j.duplicate_of && !(busy && applyState.job && applyState.job.url === j.url)) {
+      more.push(["I applied myself", "You applied to this one yourself (outside the app's browser): move it to Applied",
+        () => confirm("Mark \"" + (j.title || "this job") + "\" as applied?") && guarded(async () => {
           await post("/api/jobs/mark-applied", { url: j.url }); loadJobs(); refreshStatus();
-        }, "Marked as applied") }, "Mark applied"));
+        }, "Marked as applied")]);
     }
     if (j.apply_account === "yes" && !j.applied_at && j.apply_site_url) {
-      actions.push(" ", el("button", { class: "btn secondary", title: "Open this employer's site in a normal window " +
+      actions.push(el("button", { class: "btn secondary", title: "Open this employer's site in a normal window " +
         "to create an account or sign in (e.g. with Google) before applying", onclick: () => openLogin(j.apply_site_url) },
         "Log in"));
     }
     if ((j.tailored || j.has_cover) && !j.applied_at) {
-      actions.push(" ", el("button", { class: "btn secondary", title: "Write this job's resume and cover letter again",
-        onclick: () => redo(j.url) }, "Redo"));
+      more.push(["Write new documents", "Write this job's resume and cover letter again", () => redo(j.url)]);
     } else if (TAILOR_FAILED[j.tailor_status] && !j.applied_at && !j.duplicate_of) {
-      actions.push(" ", el("button", { class: "btn secondary", title: "Try writing this job's resume and cover letter again now",
+      actions.push(el("button", { class: "btn secondary", title: "Try writing this job's resume and cover letter again now",
         onclick: () => redo(j.url) }, "Try again"));
     }
-    const steps = rerunSteps(j);
-    if (steps.length) {
-      const menu = el("select", { style: "width:auto", title: "Run one step again for this job",
-        onchange: () => { const step = menu.value; menu.value = ""; if (step) rerunStep(step, j); } },
-        el("option", { value: "" }, "Run again…"), ...steps.map((st) => el("option", { value: st }, RERUN_LABEL[st])));
-      actions.push(" ", menu);
-    }
+    for (const st of rerunSteps(j)) more.push([RERUN_LABEL[st], "Run this one step again for this job", () => rerunStep(st, j)]);
     if (["manual", "failed"].includes(j.apply_status) && !j.applied_at) {
-      actions.push(" ", el("button", { class: "btn secondary", onclick: () => guarded(async () => {
-        await post("/api/jobs/reset", { url: j.url }); loadJobs(); }, "Job reset") }, "Reset"));
+      more.push(["Reset (start this job again)", "Clear the failed or saved-for-later state", () => guarded(async () => {
+        await post("/api/jobs/reset", { url: j.url }); loadJobs(); }, "Job reset")]);
+    }
+    if (more.length) {
+      const menu = el("select", { class: "more-menu", "aria-label": "More actions for this job",
+        onchange: () => { const i = menu.value; menu.value = ""; if (i !== "") more[Number(i)][2](); } },
+        el("option", { value: "" }, "More…"),
+        ...more.map(([label, title], i) => el("option", { value: String(i), title }, label)));
+      actions.push(menu);
     }
     return el("tr", {},
       el("td", { class: "score", title: j.score_reason ? "Why this score: " + j.score_reason : "",
@@ -1044,7 +1170,7 @@ async function loadJobs() {
         j.apply_site_name ? el("div", { class: "muted", title: ACCOUNT_HELP[j.apply_account] || "" },
           "Applies on " + j.apply_site_name + " · " + (ACCOUNT_LABEL[j.apply_account] || j.apply_account)) : "",
         j.also_on ? el("div", { class: "muted" }, "Also on: " + j.also_on) : ""),
-      el("td", { class: "muted", title: statusHelp, style: statusHelp ? "cursor:help" : "" }, statusText),
+      el("td", { title: statusHelp, style: statusHelp ? "cursor:help" : "" }, statusCell(statusText, j)),
       el("td", {}, docs.length ? docs : el("span", { class: "muted" }, "–")),
       el("td", {}, checks.length ? el("div", { class: "checks" }, ...checks) : el("span", { class: "muted" }, "–")),
       el("td", {}, el("div", { class: "job-actions" }, ...actions.filter((a) => a !== " "))));
@@ -1060,6 +1186,11 @@ async function loadJobs() {
     : "Nothing here yet.";
 }
 $("#job-view").addEventListener("change", loadJobs);
+$("#jobs-more").addEventListener("change", (e) => {  // the toolbar's menu clicks the (hidden) buttons it replaced
+  const pick = e.target.value; e.target.value = "";
+  if (pick === "locate") $("#locate-jobs").click();
+  if (pick === "redo") $("#redo-all").click();
+});
 
 // Job type filter and sort (Apply jobs). The type is read from each ad: see look.job_kind.
 const KIND_ORDER = ["Permanent", "Temp to perm", "Fixed term", "Contract", "Temp", "Casual", "Not stated"];
@@ -1162,7 +1293,7 @@ async function startApply(url) {
     const r = await post("/api/apply", { url });
     if (r.mode === "claude_code" || r.mode === "codex") {
       toast((r.mode === "codex" ? "Codex" : "Claude Code") + " is filling it in. When the log says it's ready, check " +
-            "the Chrome window, submit it yourself, close the window, then press Mark applied.");
+            "the Chrome window, submit it yourself, close the window, then choose More… → I applied myself.");
       showTab("find"); pollPipeline();
     } else { pollApply(); }
   });
@@ -1282,11 +1413,45 @@ $("#quit").addEventListener("click", () => guarded(async () => {
     el("h2", {}, "Jobapplier has quit"), el("p", { class: "sub" }, "You can close this tab. Open the app again any time."))));
 }));
 
+// ---------- long help text: the first sentence, then "more" ----------
+// Almost every card opened with a paragraph of small grey text; it read like a manual. The first sentence
+// stays, the rest opens on "more". Inline parts (bold, links) move whole.
+const HELP_SELECTOR = ".setup-panel p.sub, .setup-panel p.why, .setup-panel small.help, #tab-find .card > p.sub";
+function shortenHelp(root = document) {
+  for (const p of root.querySelectorAll(HELP_SELECTOR)) {
+    if (p.dataset.short || p.textContent.length < 170) continue;
+    p.dataset.short = "1";
+    let seen = 0, cut = null;
+    for (const node of [...p.childNodes]) {
+      if (node.nodeType === 3) {
+        const m = /[.!?]\s/.exec(node.textContent.slice(Math.max(0, 50 - seen)));
+        if (m) {
+          const at = Math.max(0, 50 - seen) + m.index + 1;
+          cut = node.splitText(at);
+          break;
+        }
+      }
+      seen += node.textContent.length;
+    }
+    if (!cut || !cut.textContent.trim() && !cut.nextSibling) continue;
+    const rest = el("span", { class: "more-text" });
+    let n = cut;
+    while (n) { const next = n.nextSibling; rest.append(n); n = next; }
+    if (rest.textContent.trim().length < 40) { p.append(...rest.childNodes); continue; }  // not worth hiding
+    const link = el("button", { type: "button", class: "more-link", "aria-expanded": "false",
+      onclick: () => { const open = p.classList.toggle("expanded");
+                       link.textContent = open ? " less" : " more"; link.setAttribute("aria-expanded", String(open)); } },
+      " more");
+    p.append(rest, link);
+  }
+}
+
 // ---------- boot ----------
 (async () => {
   await refreshStatus();
   refreshBrowser();
   await Promise.all([loadSettings(), loadResume(), loadWriting(), loadStories(), loadSearches(), loadProfile(), loadAnswers()]).catch((e) => toast(e.message, true));
+  shortenHelp();
   // First launch (nothing set up, no tab remembered): start with the guide
   let tab = status && !status.checks.profile && !status.checks.resume_txt ? "guide" : "setup";
   try { tab = localStorage.getItem("ap-tab") || tab; } catch {}

@@ -208,6 +208,43 @@ def without_placeholders(profile: dict) -> dict:
     return out
 
 
+# Numbers the template starts with that are only examples: blank on a new profile (shown as hints), so a
+# made-up salary or postcode is never used as yours. A saved profile keeps what it has.
+_NEW_PROFILE_EXAMPLES = {
+    "personal": ("postal_code",),
+    "compensation": ("salary_expectation", "salary_range_min", "salary_range_max"),
+    "experience": ("years_of_experience_total",),
+}
+
+
+# Friendlier examples than the template's own (it holds tokens like YOUR_LEGAL_NAME, kept so an old saved
+# profile still holding them is recognised)
+_HINT_TEXT = {"personal.full_name": "Sam Taylor", "personal.preferred_name": "Sam",
+              "personal.email": "sam.taylor@gmail.com", "personal.phone": "0412 345 678", "personal.city": "Parramatta",
+              "personal.linkedin_url": "https://www.linkedin.com/in/your-name"}
+
+
+def example_hints(template: dict) -> dict[str, str]:
+    """'section.key' -> the template's example for that text box, shown greyed out ("e.g. ...")."""
+    hints = {}
+    for keys in (_PLACEHOLDER_KEYS, _NEW_PROFILE_EXAMPLES):
+        for section, names in keys.items():
+            for key in names:
+                value = (template.get(section) or {}).get(key)
+                text = ", ".join(map(str, value)) if isinstance(value, list) else str(value or "")
+                if text and key != "password":
+                    hints[f"{section}.{key}"] = _HINT_TEXT.get(f"{section}.{key}", text)
+    return hints
+
+
+def without_new_profile_examples(profile: dict) -> dict:
+    out = dict(profile)
+    for section, keys in _NEW_PROFILE_EXAMPLES.items():
+        if isinstance(out.get(section), dict):
+            out[section] = {k: ("" if k in keys else v) for k, v in out[section].items()}
+    return out
+
+
 def salary_problems(profile: dict) -> list[str]:
     """Salary figures that contradict each other (minimum above expected or maximum)."""
     comp = profile.get("compensation") or {}
