@@ -802,3 +802,16 @@ fi
     assert s["codex"]["signed_in"] is True and s["codex"]["login"]["running"] is False
     assert client.post("/api/agent-setup/login", json={"cli": "claude"}).status_code == 400  # not installed
     assert client.post("/api/agent-setup/install", json={"step": "rm -rf"}).status_code == 400
+
+
+def test_skills_step_needs_some_skills(client):
+    """Setup's skills step ticked itself with every skills box empty."""
+    p = client.get("/api/profile").json()["profile"]
+    p["personal"].update(full_name="Sam Taylor", email="sam@example.com", phone="0400 000 000")
+    p["experience"]["industry"] = "Marketing and communications"
+    p["skills_boundary"] = {"platforms_and_tools": []}
+    client.post("/api/profile", json=p)
+    assert client.get("/api/status").json()["skills_listed"] is False
+    p["skills_boundary"] = {"platforms_and_tools": ["Google Ads"]}
+    client.post("/api/profile", json=p)
+    assert client.get("/api/status").json()["skills_listed"] is True

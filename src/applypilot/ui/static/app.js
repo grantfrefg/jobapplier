@@ -86,7 +86,8 @@ let currentStep = null;
 function stepDone(step) {
   const c = (status && status.checks) || {};
   return { ai: !!c.llm_key, resume: !!c.resume_txt, profile: !!c.profile, search: !!c.searches,
-           skills: !!c.profile && !!(status && status.industry) && !((status && status.example_skills) || []).length,
+           skills: !!c.profile && !!(status && status.industry) && !((status && status.example_skills) || []).length &&
+        !!(status && status.skills_listed),
          }[step];
 }
 function renderSteps() {
@@ -132,10 +133,7 @@ async function refreshStatus() {
   showFailedSearches(status.discover_failed || { searches: 0, boards: [] });
   showSubscriptionCli();
   const local = status.engine === "local_playwright";
-  const eb = $("#engine-badge");
-  eb.textContent = local ? "Browser engine (" + (status.provider_name || "no AI key") + ", " + status.local_model + ")"
-    : status.engine === "codex" ? "Codex engine" : "Claude Code engine";
-  eb.className = "badge " + (local ? "ok" : "");
+  engineBadge();
   $("#data-dir").textContent = status.data_dir;
   $$(".data-dir").forEach((c) => (c.textContent = status.data_dir));
   const b = status.budget, bb = $("#budget-badge");
@@ -166,8 +164,9 @@ async function refreshStatus() {
        : "Industry: choose yours (it sets your skill boxes)", c.profile && !!status.industry, "skills"],
     [status.example_skills && status.example_skills.length
        ? "Skills list: remove the examples you don't use (" + status.example_skills.join(", ") +
-         "), then tick 'My skills list is accurate'" : "Skills list",
-     c.profile && !(status.example_skills || []).length, "skills"],
+         "), then tick 'My skills list is accurate'"
+       : status.skills_listed === false ? "Skills list: add the skills and tools you use" : "Skills list",
+     c.profile && !(status.example_skills || []).length && status.skills_listed !== false, "skills"],
     ["Job search", c.searches, "search"],
     local ? ["Browser ready", c.playwright && c.browser, "ai"]
       : [(status.engine === "codex" ? "Codex" : "Claude Code") + " installed and browser control set up",
@@ -374,7 +373,20 @@ function renderAgentSetup() {
     box.replaceChildren(...steps, log);
   }
 }
+// The header's engine badge: the saved engine, and the one picked in Setup if it isn't saved yet
+const ENGINE_NAMES = { local_playwright: "Browser engine", claude_code: "Claude Code engine", codex: "Codex engine" };
+function engineBadge() {
+  if (!status) return;
+  const eb = $("#engine-badge"), local = status.engine === "local_playwright";
+  let text = local ? "Browser engine (" + (status.provider_name || "no AI key") + ", " + status.local_model + ")"
+    : ENGINE_NAMES[status.engine] || "Claude Code engine";
+  const picked = ($("input[name=engine]:checked") || {}).value;
+  if (picked && picked !== status.engine) text += " → " + ENGINE_NAMES[picked] + " (not saved)";
+  eb.textContent = text;
+  eb.className = "badge " + (picked && picked !== status.engine ? "warn" : local ? "ok" : "");
+}
 function showEngine() {
+  engineBadge();
   const e = ($("input[name=engine]:checked") || {}).value;
   $("#codex-model-row").style.display = e === "codex" ? "" : "none";
   $("#agent-help").style.display = e === "codex" || e === "claude_code" ? "" : "none";
@@ -864,8 +876,15 @@ function showChooseMode() {
     if (!CHOSEN_STAGES.includes(box.value)) continue;
     box.disabled = on;
     if (on) box.checked = false; else if (box.dataset.was !== "off") box.checked = true;
-    box.parentElement.title = on ? "Off while you choose the jobs to tailor (below)" : STAGE_HELP[box.value];
+    box.parentElement.style.display = on ? "none" : "";
   }
+  let note = $("#chosen-note");
+  if (!note) {
+    note = el("span", { id: "chosen-note", class: "muted chosen-note" },
+      "Tailor and Cover letters run when you press Tailor ticked jobs (below).");
+    $("#stage-boxes").append(note);
+  }
+  note.style.display = on ? "" : "none";
 }
 try { $("#choose-mode").checked = localStorage.getItem("ap-choose") !== "0"; } catch {}
 $("#choose-mode").addEventListener("change", () => {
@@ -892,6 +911,7 @@ async function pollPipeline() {
   $("#run-pipeline").disabled = t.running;
   $("#stop-pipeline").disabled = !t.running;
   $("#rerun-all").disabled = t.running;
+  $("#rerun-step").disabled = t.running;
   $("#pipeline-state").replaceChildren(t.running ? el("span", { class: "spinner" }) : "",
     t.running ? "Running: " + t.label : t.label ? (t.returncode === 0 ? "Finished" : "Stopped (exit " + t.returncode + ")") : "");
   // Typing in the window while Claude Code / Codex works sends its key presses to the wrong place
@@ -1364,6 +1384,12 @@ async function rerunStep(step, job) {
   });
 }
 $("#rerun-all").addEventListener("click", () => rerunStep($("#rerun-step").value, null));
+// Picking a step in the menu runs it (it used to be a menu plus a separate Run again button)
+$("#rerun-step").addEventListener("change", () => {
+  const step = $("#rerun-step").value;
+  $("#rerun-step").value = "";
+  if (step) rerunStep(step, null);
+});
 
 async function redo(url) {
   const all = !url;

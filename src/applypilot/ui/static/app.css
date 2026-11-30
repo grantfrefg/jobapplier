@@ -208,3 +208,7 @@
   .agent-step small.help { display: block; word-break: break-word; }
   .hands-off { flex-basis: 100%; margin: 4px 0 0; padding: 8px 12px; border-radius: 8px; font-size: 14px;
                background: var(--warn-bg); color: var(--warn); }
+  /* Disabled buttons: a muted look that stays readable (opacity alone was too faint in dark mode) */
+  button.btn:disabled { opacity: 1; background: var(--bg); color: var(--muted); border: 1px dashed var(--border); }
+  .chosen-note { align-self: center; font-size: 13px; }
+  select:disabled { opacity: .55; cursor: not-allowed; }

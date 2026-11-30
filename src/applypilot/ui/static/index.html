@@ -328,12 +328,9 @@
     <div class="row">
       <button class="btn" id="run-pipeline">Run</button>
       <button class="btn secondary" id="stop-pipeline" disabled>Stop</button>
-      <span id="pipeline-state" class="muted"></span>
-      <p class="hands-off" id="agent-hint" style="display:none"></p>
-    </div>
-    <div class="row">
-      <label style="margin:0" title="Each step normally skips jobs it has already done. This runs one step again for every job not applied to yet (steps after Score: only jobs at or above the Minimum score). For one job, use Run again on the Apply tab.">Run a step again for jobs already done
-        <select id="rerun-step" style="width:auto">
+      <select id="rerun-step" class="more-menu" style="max-width:220px" aria-label="Run one step again"
+        title="Each step normally skips jobs it has already done. This runs one step again for every job not applied to yet (steps after Score: only jobs at or above the Minimum score). For one job, use More… on the Apply tab.">
+        <option value="">Run a step again…</option>
           <option value="discover" id="rerun-discover">Discover: retry the searches that failed</option>
           <option value="discover_all">Discover: search every board again</option>
           <option value="enrich">Get full ads: get descriptions and links again</option>
@@ -343,10 +340,13 @@
           <option value="review">Fact-check the documents again</option>
           <option value="pdf">Make PDFs: make the PDFs again</option>
           <option value="ats">ATS check again</option>
-          <option value="screen">Recruiter screen again</option></select></label>
-      <button class="btn secondary" id="rerun-all">Run again</button>
+          <option value="screen">Recruiter screen again</option></select>
+      <button class="btn secondary" id="rerun-all" hidden>Run again</button>
+      <span id="pipeline-state" class="muted"></span>
       <span class="muted" id="discover-failed"></span>
+      <p class="hands-off" id="agent-hint" style="display:none"></p>
     </div>
+
     <pre class="log" id="pipeline-log"></pre>
     <details class="log-help"><summary>How it works: what each step does</summary>
       <p>Each step picks up what the step before it left, so you can run them all or tick just some. Jobs you've
@@ -387,7 +387,7 @@
           repeats every search, the same as ticking only Discover and pressing Run; jobs already found are skipped
           either way.</dd>
         <dt>Running a step again</dt>
-        <dd>Each step skips jobs it has already done. <b>Run a step again for jobs already done</b> (under Run)
+        <dd>Each step skips jobs it has already done. <b>Run a step again…</b> (the menu next to Run)
           repeats one step for every job not applied to yet; steps after Score only take jobs at or above the
           Minimum score. For a single job, use <b>More…</b> on its row on the Apply tab. What a job has is kept
           until the new version is ready: a failed re-score keeps the old score, and a cover letter that fails its
@@ -848,7 +848,7 @@
       <li><b>Try again</b> appears on a job whose drafts were rejected; it writes new ones now.</li>
       <li><b>More…</b> (menu on a job) repeats one step for that job: get the ad again, score again, write just
         the cover letter again, fact-check the documents again, remake the PDFs, or redo the ATS check.</li>
-      <li><b>Run a step again for jobs already done</b> (on Find jobs, under Run) does the same for every job not
+      <li><b>Run a step again…</b> (on Find jobs, next to Run) does the same for every job not
         applied to yet. <i>Discover: retry the searches that failed</i> repeats only the searches a job board
         blocked or failed last time.</li>
     </ul>
@@ -1012,7 +1012,7 @@
       <dd>Fix it in the browser before submitting: your answer is saved and used next time. Delete a wrong saved
         answer at the bottom of Setup.</dd>
       <dt>Something else</dt>
-      <dd>The log on Find jobs has the details. Most steps can be repeated safely with <b>Run again</b>.</dd>
+      <dd>The log on Find jobs has the details. Most steps can be repeated safely with <b>Run a step again…</b>.</dd>
     </dl>
     <p class="note">Jobapplier is free software under the GNU AGPL-3.0, originally based on
       <a href="https://github.com/Pickle-Pixel/ApplyPilot" target="_blank" rel="noopener">ApplyPilot</a> by Pickle-Pixel.
