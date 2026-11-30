@@ -8,6 +8,14 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Fixed
+- **Jobs from other countries in a Sydney search.** Every job with "remote" in its location was kept, so global
+  employers' "Remote - Poland" or "Remote, United States" jobs showed up. A remote job is now kept only when it
+  names nowhere else ("Remote", "Remote - worldwide") or names your area or country ("Remote - Melbourne",
+  "Remote, APAC", "Remote (Australia)"; for UK searches, the UK, EMEA or Europe). "Remote, WA, US" is Washington,
+  not Western Australia. The scorer also treats "remote only from another country" as a location dealbreaker,
+  for jobs already found.
+
 ## [0.20.2] - 2026-11-30
 
 ### Changed

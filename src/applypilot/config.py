@@ -204,23 +204,91 @@ def load_location_filter(search_cfg: dict | None = None) -> tuple[list[str], lis
     return accept, reject
 
 
+# Names a remote job may give for the search's own country ("Remote - Australia", "Remote, APAC")
+REMOTE_HOME = {
+    "au": ("Australia", "AU", "AUS", "ANZ", "APAC", "APJ", "Asia Pacific", "Oceania",
+           *AU_STATES, *AU_STATES.values(), "Sydney", "Melbourne", "Brisbane", "Perth", "Adelaide", "Canberra",
+           "Hobart", "Darwin", "Gold Coast", "Newcastle", "Wollongong", "Geelong"),
+    "uk": ("United Kingdom", "UK", "Great Britain", "GB", "England", "Scotland", "Wales", "Northern Ireland",
+           "EMEA", "Europe", "London", "Manchester", "Birmingham", "Leeds", "Glasgow", "Edinburgh", "Bristol",
+           "Liverpool", "Cardiff", "Belfast", "Sheffield", "Newcastle upon Tyne", "Nottingham", "Cambridge",
+           "Oxford", "Reading"),
+}
+# Other countries and regions a remote job may name: such a job is dropped even when an abbreviation of yours
+# also appears ("Remote, WA, US" is Washington, not Western Australia). Your own market's names don't count.
+FOREIGN_PLACES = (
+    "US", "USA", "U.S.", "United States", "America", "Americas", "North America", "LATAM", "Latin America",
+    "Canada", "Mexico", "Brazil", "Argentina", "Colombia", "Chile", "UK", "United Kingdom", "England", "Ireland",
+    "Europe", "EMEA", "EU", "Germany", "France", "Spain", "Portugal", "Italy", "Netherlands", "Belgium",
+    "Poland", "Romania", "Czech Republic", "Czechia", "Hungary", "Ukraine", "Sweden", "Norway", "Denmark",
+    "Finland", "Switzerland", "Austria", "Greece", "Turkey", "Israel", "UAE", "Dubai", "Saudi Arabia",
+    "Egypt", "South Africa", "Nigeria", "Kenya", "India", "Pakistan", "Bangladesh", "Sri Lanka", "Philippines",
+    "Vietnam", "Thailand", "Malaysia", "Indonesia", "Singapore", "China", "Hong Kong", "Taiwan", "Japan",
+    "Korea", "New Zealand", "Australia",
+)
+# Words a remote location can have that don't name a place ("Fully remote", "Remote-first, worldwide")
+_REMOTE_FILLER = {
+    "remote", "anywhere", "work", "from", "home", "wfh", "distributed", "fully", "only", "based", "in", "the",
+    "location", "locations", "position", "job", "or", "and", "any", "friendly", "first", "flexible", "office",
+    "hybrid", "on", "site", "onsite", "worldwide", "global", "globally", "time", "zone", "timezone", "within",
+    "country", "role", "opportunity", "possible", "option", "optional", "ok", "available",
+}
+_home_cache: dict = {}
+
+
+def _remote_home_names(accept: list[str] | None = None) -> tuple[str, ...]:
+    """REMOTE_HOME for your places' country ("London" -> the UK's), else the market in use (the search's
+    country, cached until searches.yaml changes)."""
+    wanted = {a.lower() for a in accept or ()}
+    for names in REMOTE_HOME.values():
+        if wanted & {n.lower() for n in names}:
+            return names
+    try:
+        stamp = SEARCH_CONFIG_PATH.stat().st_mtime
+    except OSError:
+        stamp = None
+    if _home_cache.get("stamp", object()) != stamp:
+        from applypilot import market
+        try:
+            key = market.current().key
+        except Exception:
+            key = "au"
+        _home_cache.update(stamp=stamp, names=REMOTE_HOME.get(key, ()))
+    return _home_cache["names"]
+
+
 def location_ok(location: str | None, accept: list[str], reject: list[str]) -> bool:
     """Should a job at `location` be kept?
 
-    Unknown and remote locations are kept. Otherwise reject patterns win,
-    then the job must match an accept pattern -- unless no accept patterns
-    are configured, in which case everything not rejected is kept.
-    Patterns match whole words, so "WA" doesn't match "Warsaw".
+    Unknown locations are kept. A remote job is kept when it names nowhere else ("Remote", "Remote -
+    worldwide") or names one of your places or your search's country ("Remote - Sydney", "Remote, Australia");
+    one naming another country or city ("Remote - Poland", "US-Remote") is dropped: every remote job used to
+    be kept, so a Sydney search showed jobs in Poland and the US. Otherwise reject patterns win, then the
+    job must match an accept pattern -- unless no accept patterns are configured, in which case everything
+    not rejected is kept. Patterns match whole words, so "WA" doesn't match "Warsaw".
     """
     import re
     if not location:
         return True
     loc = location.lower()
-    if any(r in loc for r in _REMOTE_WORDS):
-        return True
 
     def _hit(pattern: str) -> bool:
         return re.search(rf"(?<!\w){re.escape(pattern.lower())}(?!\w)", loc) is not None
+
+    if any(r in loc for r in _REMOTE_WORDS):
+        if not accept:
+            return True  # no places set: every remote job is in reach
+        mine = [*accept, *_remote_home_names(accept)]
+        mine_low = {m.lower() for m in mine}
+        # A full name of yours ("Australia", "Sydney") wins over a foreign one; a short abbreviation ("WA")
+        # doesn't, since it may be another country's ("Remote, WA, US")
+        if any(_hit(m) for m in mine if len(m) > 3):
+            return True
+        if any(_hit(f) for f in FOREIGN_PLACES if f.lower() not in mine_low):
+            return False
+        if any(_hit(m) for m in mine):
+            return True
+        return not [w for w in re.findall(r"[a-z]+", loc) if w not in _REMOTE_FILLER]
 
     if any(_hit(r) for r in reject):
         return False
