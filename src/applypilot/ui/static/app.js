@@ -170,7 +170,8 @@ async function refreshStatus() {
      c.profile && !(status.example_skills || []).length, "skills"],
     ["Job search", c.searches, "search"],
     local ? ["Browser ready", c.playwright && c.browser, "ai"]
-      : [(status.engine === "codex" ? "Codex" : "Claude Code") + " CLI found", c.agent_cli, "ai"],
+      : [(status.engine === "codex" ? "Codex" : "Claude Code") + " installed and browser control set up",
+         c.agent_cli && c.browser_control, "ai"],
   ];
   $("#checklist").replaceChildren(...items.map(([t, ok, step]) => el("li", { class: ok ? "done" : "" },
     step ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); showStep(step); } }, t) : t)));
@@ -268,26 +269,116 @@ const PROVIDER_INFO = {
 function showProvider() {
   const p = $("#provider").value;
   $$("[data-provider]").forEach((n) => (n.style.display = n.dataset.provider === p ? "" : "none"));
+  if (p.endsWith("_cli") && !agentState) loadAgentSetup();
   $("#model").placeholder = PROVIDER_INFO[p][0] + (p.endsWith("_cli") ? "" : " (default)");
   showSubscriptionCli();
   $("#provider-note").textContent = PROVIDER_INFO[p][1];
 }
-// Whether the CLI a subscription needs is installed (status.checks.codex_cli / claude_cli)
-function showSubscriptionCli() {
-  if (!status) return;
-  $$(".sub-cli").forEach((n) => {
-    const found = status.checks[n.dataset.cli + "_cli"];
-    n.textContent = found ? "Found it on this computer. Save, then press Test key."
-                          : "Not found yet: install it, then reopen this page.";
-    n.style.color = found ? "var(--ok)" : "var(--warn)";
-  });
+// ---------- Claude Code / Codex: install, sign in and browser control with buttons ----------
+// It used to be "install once in a terminal: Node.js, then npm install -g ..., then sign in": three
+// programs and a console. Each part is now a button (agent_setup.py, /api/agent-setup).
+const CLI_NAMES = { claude: "Claude Code", codex: "Codex" };
+const CLI_INSTALL_NOTE = {
+  claude: "Downloads Anthropic's official Claude Code (about 200 MB) from downloads.claude.ai, checks it " +
+    "against Anthropic's published checksum, and installs it for your user.",
+  codex: "Downloads OpenAI's official Codex (about 200 MB, 500 MB unpacked) from releases.openai.com, checks it " +
+    "against OpenAI's published checksum, and keeps it in Jobapplier's own folder.",
+};
+const CLI_SIGN_IN = {
+  claude: "Opens your browser on the Claude login page: use the account with your Pro or Max plan.",
+  codex: "Opens your browser on the ChatGPT login page: use the account with your ChatGPT plan.",
+};
+let agentState = null, agentPoll = null;
+function showSubscriptionCli() { renderAgentSetup(); }
+function agentBoxes() {
+  const e = ($("input[name=engine]:checked") || {}).value;
+  const boxes = [];
+  if (e === "codex" || e === "claude_code") boxes.push([$("#agent-help"), e === "codex" ? "codex" : "claude", true]);
+  for (const n of $$(".sub-cli")) {
+    if (n.closest("[data-provider]").style.display !== "none") boxes.push([n, n.dataset.cli, false]);
+  }
+  return boxes;
+}
+async function loadAgentSetup() {
+  try { agentState = await api("/api/agent-setup"); } catch { return; }
+  renderAgentSetup();
+  const busy = (agentState.task && agentState.task.running) ||
+    ["claude", "codex"].some((c) => agentState[c].login.running);
+  clearTimeout(agentPoll);
+  if (busy) agentPoll = setTimeout(loadAgentSetup, 2500);
+  else if (agentState.task) refreshStatus();
+}
+function agentStep(n, done, title, note, ...controls) {
+  return el("div", { class: "agent-step" + (done ? " done" : "") },
+    el("span", { class: "step-mark" + (done ? " done" : "") }, done ? "✓" : String(n)),
+    el("div", {}, el("b", {}, title), el("small", { class: "help" }, note), ...controls));
+}
+function askInstall(cli) {
+  const name = CLI_NAMES[cli];
+  if (!window.confirm("Install " + name + "?\n\n" + CLI_INSTALL_NOTE[cli])) return;
+  guarded(async () => { await post("/api/agent-setup/install", { step: cli }); loadAgentSetup(); }, "Installing " + name + "…");
+}
+function startSignIn(cli) {
+  guarded(async () => { await post("/api/agent-setup/login", { cli }); loadAgentSetup(); },
+          "Your browser should open: sign in there");
+}
+function terminalSignIn(e, cli) {
+  e.preventDefault();
+  guarded(() => post("/api/agent-setup/terminal", { cli }),
+          "A terminal window opened with the sign-in: follow it, then come back");
+}
+function setUpBrowserControl() {
+  guarded(async () => { await post("/api/agent-setup/install", { step: "browser-control" }); loadAgentSetup(); },
+          "Setting up browser control…");
+}
+function renderAgentSetup() {
+  for (const [box, cli, browser] of agentBoxes()) {
+    if (!agentState) { box.replaceChildren(el("small", { class: "help" }, "Checking…")); continue; }
+    const s = agentState[cli], name = CLI_NAMES[cli], task = agentState.task;
+    const running = !!(task && task.running);
+    const install = agentStep(1, !!s.path, s.path ? name + " is installed" : "Install " + name,
+      s.path ? s.path : CLI_INSTALL_NOTE[cli],
+      s.path ? "" : el("button", { type: "button", class: "btn secondary", disabled: running,
+                                    onclick: () => askInstall(cli) }, "Install " + name));
+    const login = s.login || {};
+    const signedIn = s.signed_in === true;
+    const signInControls = [];
+    if (s.path && !signedIn) {
+      signInControls.push(el("button", { type: "button", class: "btn secondary", disabled: login.running,
+        onclick: () => startSignIn(cli) }, login.running ? "Waiting for you…" : "Sign in"));
+      if (login.running) {
+        signInControls.push(el("small", { class: "help" }, "Approve in the browser window that opened. ",
+          login.url ? el("a", { href: login.url, target: "_blank", rel: "noopener" }, "Didn't open? Open the sign-in page") : ""));
+      }
+      if (login.exit != null && !login.running) {
+        signInControls.push(el("small", { class: "help" }, "Sign-in didn't finish. ",
+          el("a", { href: "#", onclick: (e) => terminalSignIn(e, cli) }, "Sign in in a terminal window instead")));
+      }
+    }
+    const signIn = agentStep(2, signedIn, signedIn ? "Signed in" : "Sign in",
+      signedIn ? "Uses the plan this account has." : s.path ? CLI_SIGN_IN[cli] : "After installing.", ...signInControls);
+    const steps = [install, signIn];
+    if (browser) {
+      const ready = agentState.browser_control;
+      steps.push(agentStep(3, ready, ready ? "Browser control is ready" : "Set up browser control",
+        ready ? "Lets " + name + " fill in forms in the app's browser."
+          : "A small helper (about 10 MB) that lets " + name + " fill in forms. No Node.js needed.",
+        ready ? "" : el("button", { type: "button", class: "btn secondary", disabled: running,
+                                     onclick: setUpBrowserControl }, "Set up")));
+    }
+    let log = "";
+    if (task && (running || task.returncode)) {
+      log = el("pre", { class: "log", style: "height:140px" }, task.log.join("\n"));
+      setTimeout(() => (log.scrollTop = log.scrollHeight));
+    }
+    box.replaceChildren(...steps, log);
+  }
 }
 function showEngine() {
   const e = ($("input[name=engine]:checked") || {}).value;
   $("#codex-model-row").style.display = e === "codex" ? "" : "none";
   $("#agent-help").style.display = e === "codex" || e === "claude_code" ? "" : "none";
-  $("#agent-install").textContent = e === "codex" ? "npm install -g @openai/codex, then codex login"
-    : "npm install -g @anthropic-ai/claude-code, then claude (to sign in)";
+  if (e === "codex" || e === "claude_code") { if (agentState) renderAgentSetup(); else loadAgentSetup(); }
 }
 $("#provider").addEventListener("change", () => { $("#model").value = ""; showProvider(); });
 $$("input[name=engine]").forEach((r) => r.addEventListener("change", showEngine));

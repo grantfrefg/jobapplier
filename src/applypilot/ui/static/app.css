@@ -200,3 +200,9 @@
     #jobs-table td { border: 0; padding: 4px 0; }
     #jobs-table td.score::before { content: "Score "; color: var(--muted); font-weight: 400; }
   }
+  /* Claude Code / Codex setup steps */
+  .agent-setup { margin-top: 10px; display: grid; gap: 8px; }
+  .agent-step { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--border);
+                border-radius: 8px; }
+  .agent-step .btn { margin-top: 6px; }
+  .agent-step small.help { display: block; word-break: break-word; }

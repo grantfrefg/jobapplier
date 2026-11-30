@@ -32,8 +32,8 @@ _LIMIT = re.compile(r"usage limit|limit reached|rate limit|quota|too many reques
 _SIGNED_OUT = re.compile(r"401|unauthori[sz]ed|not logged in|log ?in|sign ?in|invalid api key|authenticat", re.I)
 NAMES = {config.PROVIDER_CODEX_CLI: "ChatGPT subscription (Codex)",
          config.PROVIDER_CLAUDE_CLI: "Claude subscription (Claude Code)"}
-SIGN_IN = {config.PROVIDER_CODEX_CLI: "run `codex login` in a terminal",
-           config.PROVIDER_CLAUDE_CLI: "run `claude` in a terminal and type /login"}
+SIGN_IN = {config.PROVIDER_CODEX_CLI: "press Sign in under Setup → AI and applying (or run `codex login`)",
+           config.PROVIDER_CLAUDE_CLI: "press Sign in under Setup → AI and applying (or run `claude auth login`)"}
 
 
 class SubscriptionError(RuntimeError):

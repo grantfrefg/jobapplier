@@ -47,16 +47,13 @@
         <label class="choice"><input type="radio" name="engine" value="claude_code">
           <span><b>Paid: Claude Code</b>
           <small>Fills in the whole application by itself (including employer account sign-ups), then stops at the
-            final Submit for you to check and send. Needs the Claude Code CLI (signed in), Chrome or Edge, and
-            Node.js.</small></span></label>
+            final Submit for you to check and send. Uses your Claude Pro or Max plan; set it up with the buttons
+            below.</small></span></label>
         <label class="choice"><input type="radio" name="engine" value="codex">
           <span><b>Paid: Codex (ChatGPT)</b>
           <small>Like Claude Code, but OpenAI's Codex CLI drives the browser; it also stops at the final Submit for
-            you. Needs the Codex CLI (signed in with your ChatGPT plan or an OpenAI key), Chrome or Edge, and
-            Node.js.</small></span></label>
-        <p class="muted" id="agent-help" style="display:none">Install once in a terminal: Node.js from nodejs.org, then
-          <code id="agent-install"></code>. The checklist on the left shows when Jobapplier can find it. Applications
-          then run from the Apply tab and show in the Find jobs log.</p>
+            you. Uses your ChatGPT plan; set it up with the buttons below.</small></span></label>
+        <div id="agent-help" class="agent-setup" style="display:none"></div>
         <div id="codex-model-row" style="display:none">
           <label for="codex-model">Codex model (optional)</label>
           <input type="text" id="codex-model" placeholder="Codex's default">
@@ -86,15 +83,13 @@
         </div>
         <div data-provider="codex_cli">
           <p class="sub" style="margin:8px 0 0">Each AI step runs the Codex CLI once, as a single-purpose helper with no
-            tools, using the ChatGPT plan it's signed in with. Install once in a terminal:
-            <code>npm install -g @openai/codex</code>, then <code>codex login</code> and sign in with ChatGPT.
-            <span class="sub-cli" data-cli="codex"></span></p>
+            tools, using the ChatGPT plan it's signed in with.</p>
+          <div class="agent-setup sub-cli" data-cli="codex"></div>
         </div>
         <div data-provider="claude_cli">
           <p class="sub" style="margin:8px 0 0">Each AI step runs Claude Code once, as a single-purpose helper with no
-            tools, using the Claude plan it's signed in with. Install once in a terminal:
-            <code>npm install -g @anthropic-ai/claude-code</code>, then run <code>claude</code> and type
-            <code>/login</code>. <span class="sub-cli" data-cli="claude"></span></p>
+            tools, using the Claude plan it's signed in with.</p>
+          <div class="agent-setup sub-cli" data-cli="claude"></div>
         </div>
         <label for="model">Model (optional)</label>
         <input type="text" id="model" placeholder="gemini-3.5-flash-lite">
@@ -678,11 +673,13 @@
       <li><b>AI key.</b> Under <i>AI for scoring, resumes and form answers</i>, choose a provider. Google Gemini is free:
         click <i>get one free</i>, sign in with a Google account, create a key and paste it. OpenAI (ChatGPT) or
         Anthropic (Claude) work too with your own paid API key. Already pay for ChatGPT or Claude? Choose
-        <i>ChatGPT subscription</i> or <i>Claude subscription</i> instead: no key needed, just their command-line tool
-        installed and signed in (Setup shows the two commands). Press <b>Save</b>, then <b>Test key</b>.</li>
+        <i>ChatGPT subscription</i> or <i>Claude subscription</i> instead: no key needed. Press <b>Install</b> and
+        <b>Sign in</b> under it (your browser opens on the ChatGPT or Claude login page). Press <b>Save</b>, then
+        <b>Test key</b>.</li>
       <li><b>How to apply.</b> Leave <b>Browser engine: you submit</b> selected unless you'd rather a paid tool
         (Claude Code or Codex) did the form-filling by itself, accounts and all. They also stop at the final Submit
-        for you to check and send; they ask you to confirm first.</li>
+        for you to check and send; they ask you to confirm first. Choosing one shows three buttons:
+        <b>Install</b>, <b>Sign in</b> and <b>Set up</b> browser control. No terminal or Node.js needed.</li>
       <li><b>Browser.</b> Press <b>Test browser</b>. If no browser is found, press <b>Install browser</b> (about
         150 MB, once). Then press <b>Log in to sites</b> and sign in to Google, LinkedIn and SEEK in the window that
         opens, and close it. The app stays logged in afterwards.</li>

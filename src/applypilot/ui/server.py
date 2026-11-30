@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import threading
@@ -71,6 +72,11 @@ def browser_install_command() -> tuple[list[str], dict]:
     from playwright._impl._driver import compute_driver_executable, get_driver_env
     node, cli = compute_driver_executable()
     return [node, cli, "install", "--no-shell", "chromium"], get_driver_env()
+
+
+def _browser_control_ready() -> bool:
+    from applypilot.agent_setup import mcp_command
+    return mcp_command() is not None
 
 
 class SubprocessTask:
@@ -565,6 +571,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
                 "claude_cli": config.agent_cli("claude") is not None,
                 "codex_cli": config.agent_cli("codex") is not None,
                 "agent_cli": config.agent_cli(config.AGENT_ENGINES.get(engine, "claude")) is not None,
+                "browser_control": _browser_control_ready(),
                 "browser": bool(config.find_system_browsers()) or config.has_playwright_chromium(),
             },
             "example_skills": _example_skills_left(),
@@ -1257,6 +1264,105 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
                 proc.kill()
         login["proc"] = None
         return browser_state()
+
+    # -- Claude Code / Codex: install, sign in and browser control from buttons (agent_setup.py) ----
+
+    agent_logins: dict[str, dict] = {}  # cli -> {"proc", "log"}: the sign-in started from Setup
+    SIGN_IN = {"claude": ["auth", "login"], "codex": ["login"]}
+    STATUS = {"claude": ["auth", "status"], "codex": ["login", "status"]}
+    SETUP_STEPS = {"claude": "Install Claude Code", "codex": "Install Codex",
+                   "browser-control": "Set up browser control"}
+
+    def _signed_in(cli: str, path: str | None) -> bool | None:
+        """True / False from the CLI's own status command; None when it can't tell."""
+        if not path:
+            return None
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        try:
+            r = subprocess.run([path, *STATUS[cli]], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=20, stdin=subprocess.DEVNULL, creationflags=flags)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        out = (r.stdout + r.stderr).lower()
+        if r.returncode != 0 or "not logged in" in out or '"authmethod": "none"' in out.replace("'", '"'):
+            return False
+        return True
+
+    def _login_state(cli: str) -> dict:
+        entry = agent_logins.get(cli)
+        if not entry:
+            return {"running": False, "url": "", "log": ""}
+        try:
+            text = Path(entry["log"]).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        import re as _re
+        url = next(iter(_re.findall(r"https://[^\s\"'<>]+", text)), "")
+        return {"running": entry["proc"].poll() is None, "url": url, "log": text[-2000:],
+                "exit": entry["proc"].poll()}
+
+    @app.get("/api/agent-setup")
+    def agent_setup_state() -> dict:
+        from applypilot import agent_setup
+        out = {}
+        for cli in ("claude", "codex"):
+            path = config.agent_cli(cli)
+            out[cli] = {"path": path, "signed_in": _signed_in(cli, path), "login": _login_state(cli)}
+        return {**out, "browser_control": agent_setup.mcp_command() is not None,
+                "task": task.snapshot() if task.label in SETUP_STEPS.values() else None}
+
+    @app.post("/api/agent-setup/install")
+    def agent_setup_install(body: dict) -> dict:
+        step = body.get("step")
+        if step not in SETUP_STEPS:
+            raise HTTPException(400, "Unknown step")
+        task.start(SETUP_STEPS[step], ["agent-setup", step])
+        return agent_setup_state()
+
+    @app.post("/api/agent-setup/login")
+    def agent_setup_login(body: dict) -> dict:
+        """Start the CLI's own sign-in: it opens the browser on the Claude / ChatGPT login page."""
+        cli = body.get("cli")
+        if cli not in SIGN_IN:
+            raise HTTPException(400, "Unknown program")
+        path = config.agent_cli(cli)
+        if not path:
+            raise HTTPException(400, "Install it first")
+        old = agent_logins.get(cli)
+        if old and old["proc"].poll() is None:
+            old["proc"].terminate()
+        log_path = config.LOG_DIR / f"{cli}-sign-in.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+        with open(log_path, "w", encoding="utf-8") as out:
+            proc = subprocess.Popen([path, *SIGN_IN[cli]], stdin=subprocess.DEVNULL, stdout=out,
+                                    stderr=subprocess.STDOUT, creationflags=flags, env={**os.environ, "NO_COLOR": "1"})
+        agent_logins[cli] = {"proc": proc, "log": str(log_path)}
+        return {"login": _login_state(cli)}
+
+    @app.post("/api/agent-setup/terminal")
+    def agent_setup_terminal(body: dict) -> dict:
+        """Fallback: a terminal window with the sign-in command already running."""
+        cli = body.get("cli")
+        path = config.agent_cli(cli) if cli in SIGN_IN else None
+        if not path:
+            raise HTTPException(400, "Install it first")
+        command = [path, *SIGN_IN[cli]]
+        try:
+            if sys.platform == "darwin":
+                script = " ".join("'" + c.replace("'", "'\\''") + "'" for c in command)
+                subprocess.Popen(["osascript", "-e", 'tell application "Terminal" to activate',
+                                  "-e", f'tell application "Terminal" to do script "{script}"'])
+            elif sys.platform == "win32":
+                subprocess.Popen(["cmd", "/c", "start", "Sign in", "cmd", "/k", *command])
+            else:
+                terminal = shutil.which("x-terminal-emulator") or shutil.which("gnome-terminal")
+                if not terminal:
+                    raise HTTPException(400, "No terminal app found: run " + " ".join(command) + " yourself")
+                subprocess.Popen([terminal, "--", *command] if "gnome" in terminal else [terminal, "-e", *command])
+        except OSError as e:
+            raise HTTPException(500, f"Couldn't open a terminal: {e}") from e
+        return {"ok": True}
 
     @app.post("/api/browser/test")
     def test_browser() -> dict:

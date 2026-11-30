@@ -72,7 +72,7 @@ def test_claude_subagent_and_its_errors(tmp_path, on_path):
     signed_out = {"type": "result", "subtype": "success", "is_error": True,
                   "result": "Invalid API key · Please run /login"}
     on_path(_fake_cli(tmp_path, "claude", f"print(json.dumps({signed_out!r}))\n"))
-    with pytest.raises(llm_cli.SubscriptionError, match="isn't signed in: run `claude`"):
+    with pytest.raises(llm_cli.SubscriptionError, match="isn.t signed in: press Sign in"):
         llm_cli.SubscriptionChat(config.PROVIDER_CLAUDE_CLI).chat(MESSAGES)
 
     limited = {**signed_out, "result": "Claude AI usage limit reached|1761800000"}
