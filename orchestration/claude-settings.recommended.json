@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 orchestration/bin/codex_exec.py:*)",
+      "Bash(python3 orchestration/bin/wf.py:*)",
+      "Bash(python3 -m unittest discover -s orchestration/tests:*)",
+      "Bash(codex login status)",
+      "Bash(codex --version)",
+      "Bash(bash orchestration/bin/setup_codex.sh)"
+    ],
+    "deny": [
+      "Bash(*--dangerously-bypass-approvals-and-sandbox*)",
+      "Bash(*--dangerously-bypass-hook-trust*)",
+      "Bash(*danger-full-access*)",
+      "Bash(*--with-api-key*)",
+      "Bash(*--with-access-token*)",
+      "Bash(*.codex/auth.json*)",
+      "Bash(*.claude/.credentials*)",
+      "Read(~/.codex/**)",
+      "Read(~/.claude/.credentials.json)",
+      "Edit(~/.codex/**)",
+      "Write(~/.codex/**)"
+    ]
+  }
+}

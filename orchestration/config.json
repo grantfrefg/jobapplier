@@ -1,0 +1,30 @@
+{
+  "codex": {
+    "binary": "codex",
+    "model": null,
+    "reasoning_effort": "high",
+    "sandbox": "read-only",
+    "timeout_seconds": 900,
+    "allow_api_key_auth": false,
+    "disable_features": ["browser_use", "computer_use", "apps"],
+    "retries": {
+      "rate_limit": 2,
+      "timeout": 1,
+      "invalid_output": 1,
+      "exec_error": 1
+    },
+    "backoff_seconds": [30, 120]
+  },
+  "claude": {
+    "drafter": { "model": null, "effort": null },
+    "reviewer": { "model": null, "effort": null },
+    "reviser": { "model": null, "effort": null },
+    "validator": { "model": null, "effort": null }
+  },
+  "workflow": {
+    "max_review_rounds": 2,
+    "claude_review": false,
+    "blocking_severities": ["critical", "major"],
+    "checkpoints": ["before_finalize"]
+  }
+}
