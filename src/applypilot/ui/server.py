@@ -414,6 +414,11 @@ def _contact_missing(profile: dict | None = None) -> list[str]:
     return [label for key, label in CONTACT_FIELDS.items() if not str(personal.get(key, "")).strip()]
 
 
+def _docx_template() -> Path:
+    from applypilot.scoring import docx_fill
+    return docx_fill.template_path()
+
+
 def _example_skills_left() -> list[str]:
     """Example skills from the profile template that the user never replaced (and doesn't
     mention in their resume). Tailoring ignores them; Setup asks the user to fix the list."""
@@ -792,7 +797,25 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             config.RESUME_PDF_PATH.write_bytes(data)
             from applypilot.scoring import style_match
             style_match.save_from(config.RESUME_PDF_PATH)  # for the "Match my resume" layout
-        return get_resume()
+        # Only a PDF or Word file and no pasted text: read the text out of the file. The AI works from the
+        # text, and saving just the file used to say "Resume saved" with the resume text still empty.
+        text_from, text_missing = "", False
+        uploaded = [(name, path) for name, path, f in (
+            ("your PDF", config.RESUME_PDF_PATH, pdf), ("your Word file", _docx_template(), docx))
+            if f is not None and f.filename]
+        if not text.strip() and uploaded:
+            from applypilot.own_docs import extract_text
+            for name, path in uploaded:
+                found = extract_text(path)
+                if len(found.split()) >= 40:  # a real resume, not a scanned image's few stray words
+                    config.RESUME_PATH.write_text(found + "\n", encoding="utf-8")
+                    text_from = name
+                    break
+            else:
+                text_missing = not config.RESUME_PATH.exists()
+        if not text.strip() and not uploaded and not config.RESUME_PATH.exists():
+            raise HTTPException(400, "Paste your resume's text, or choose your resume as a PDF or Word file")
+        return {**get_resume(), "text_from": text_from, "text_missing": text_missing}
 
     # -- your stories (cover letters and "tell us about a time" answers) -----
 

@@ -419,11 +419,17 @@ $("#save-resume").addEventListener("click", () => guarded(async () => {
   fd.append("text", $("#resume-text").value);
   if ($("#resume-pdf").files[0]) fd.append("pdf", $("#resume-pdf").files[0]);
   if ($("#resume-docx").files[0]) fd.append("docx", $("#resume-docx").files[0]);
-  await post("/api/resume", fd);
+  const r = await post("/api/resume", fd);
   $("#resume-pdf").value = ""; $("#resume-docx").value = "";
   refreshLookPreview();
   await loadResume(); await refreshStatus();
-}, "Resume saved"));
+  // The AI reads the text, not the file: say where it came from, or that it's still needed
+  if (r.text_from) toast("Resume saved. Its text was read from " + r.text_from + ": check it in the box above " +
+                         "and fix anything that came out jumbled.");
+  else if (r.text_missing) toast("Your file is saved, but no text could be read from it (a scanned PDF?). Paste " +
+                                 "your resume's text into the box: the AI reads the text, not the file.", true);
+  else toast("Resume saved");
+}));
 
 // ---------- setup: searches ----------
 async function loadSearches() {

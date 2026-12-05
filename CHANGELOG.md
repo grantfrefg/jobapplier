@@ -15,6 +15,10 @@ Entries up to 0.3.0 are from the original ApplyPilot.
   profile without a name, email and phone, which are in the next step. It now saves, and says what's still needed
   ("Still needed in Your profile: your name, email, phone"). The profile step and the checklist tick only once
   those are filled in, and Apply asks for them first.
+- **Saving only a resume PDF or Word file** said "Resume saved" while the resume text, which is what the AI
+  reads, stayed empty, so "Resume text" never ticked. With the text box empty, the text is now read from the file
+  and shown for checking ("Its text was read from your PDF: check it"). A scanned PDF with no readable text says
+  to paste the text instead, and Save with nothing at all says what's needed.
 
 ## [0.20.3] - 2026-12-01
 
