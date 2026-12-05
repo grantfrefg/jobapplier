@@ -145,6 +145,10 @@ def test_codex_command_is_browser_only_and_reads_stdin(tmp_path):
     value = tomllib.loads("v = " + args.split("=", 1)[1])["v"]  # Codex parses -c values as TOML
     assert "--cdp-endpoint=http://localhost:9222" in value and '"' not in " ".join(cmd[1:])  # no " for .cmd shims
     assert cmd[cmd.index("--model") + 1] == "gpt-5-codex"
+    # Codex must wait for the browser tools rather than start without them
+    assert "mcp_servers.playwright.required=true" in cmd
+    timeout = [c for c in cmd if c.startswith("mcp_servers.playwright.startup_timeout_sec=")][0]
+    assert int(timeout.split("=")[1]) >= 60
 
 
 def _fake_codex(tmp_path, events, last_message):
@@ -172,6 +176,15 @@ def _fake_codex(tmp_path, events, last_message):
     ([{"type": "error", "message": "Reconnecting... 2/5 (unexpected status 401 Unauthorized)"},
       {"type": "turn.failed", "error": {"message": "unexpected status 401 Unauthorized"}}],
      "", "failed:codex_not_signed_in"),
+    # Ran but never touched the browser (its tools didn't start): say so, not "no result"
+    ([{"type": "thread.started"},
+      {"type": "item.completed", "item": {"type": "agent_message", "text": "The browser is unavailable."}}],
+     "The browser is unavailable.", "failed:codex_couldnt_use_the_browser"),
+    ([{"type": "item.started", "item": {"type": "mcp_tool_call", "tool": "browser_navigate",
+                                        "arguments": {"url": "https://jobs.example/apply"}}},
+      {"type": "item.completed", "item": {"type": "mcp_tool_call", "tool": "browser_navigate",
+                                          "status": "failed", "error": {"message": "connect ECONNREFUSED"}}}],
+     "RESULT:FAILED:page_error", "failed:page_error"),
 ])
 def test_codex_run(tmp_path, monkeypatch, events, last, expected):
     from applypilot.apply import launcher
@@ -187,6 +200,8 @@ def test_codex_run(tmp_path, monkeypatch, events, last, expected):
     if expected == "ready":
         log = (tmp_path / "worker-0.log").read_text()
         assert ">> navigate https://jobs.example/apply" in log and "Reconnecting" not in log
+    if expected == "failed:page_error":
+        assert "Browser tool browser_navigate failed: connect ECONNREFUSED" in (tmp_path / "worker-0.log").read_text()
 
 
 # --- desktop app: Claude Code and Codex are opt-in -------------------------------
