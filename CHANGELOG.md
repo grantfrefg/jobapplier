@@ -8,6 +8,8 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.4] - 2026-12-05
+
 ### Fixed
 - **Setup's Industry and skills step couldn't be saved** before Your profile was filled in: Save refused the
   profile without a name, email and phone, which are in the next step. It now saves, and says what's still needed
