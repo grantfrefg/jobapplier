@@ -54,7 +54,7 @@ class FakeLLM:
             return self.judge.pop(0) if self.judge else {"verdict": "PASS", "issues": "none"}
         self.calls.append("combined")
         reply = self.combined.pop(0)
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):  # incl. KeyboardInterrupt: the run being stopped
             raise reply
         return reply
 
@@ -340,3 +340,16 @@ def test_a_letter_spaced_resume_is_read_as_words(tmp_path, monkeypatch):
     (tmp_path / "resume.txt").write_text(SPACED)
     config.fix_resume_file()
     assert "Data Analyst, Trip.com 2021 - Present" in (tmp_path / "resume.txt").read_text()
+
+
+def test_jobs_finished_before_a_run_stops_are_kept(tailoring_db, use):
+    """Results were saved only after the last job, so a run that stopped partway (a crash, or Stop) lost the
+    documents it had already written."""
+    conn, add = tailoring_db
+    add("https://ex.com/1", "Data Analyst", "Sydney Health", 9)
+    add("https://ex.com/2", "BI Analyst", "Other Co", 8)
+    use(FakeLLM(combined=[combined(), KeyboardInterrupt()]))  # the run is stopped during the second job
+    with pytest.raises(KeyboardInterrupt):
+        tailor.run_tailoring(min_score=7)
+    first = conn.execute("SELECT tailored_resume_path, tailor_status FROM jobs WHERE url = 'https://ex.com/1'").fetchone()
+    assert first[0] and first[1] == "approved"
