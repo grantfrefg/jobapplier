@@ -8,6 +8,14 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.5] - 2026-12-05
+
+### Changed
+- **Jobs scoring 1–2 are hidden** on Find jobs (Choose jobs to tailor) and the Apply tab: overseas, citizens only, a
+  clearance you don't hold, another field. A line says how many are hidden, with **Show them** (and Hide them).
+  They're kept, not deleted, so a misread one can still be checked and they aren't found and scored again; a job
+  you've tailored or applied to always shows. "Tick all" and Tailor ticked jobs only take the jobs shown.
+
 ## [0.20.4] - 2026-12-05
 
 ### Fixed
