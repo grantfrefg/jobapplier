@@ -433,6 +433,7 @@ $("#save-resume").addEventListener("click", () => guarded(async () => {
 }));
 
 // ---------- setup: searches ----------
+let studentVisa = false;  // the profile says Student visa (from /api/searches)
 async function loadSearches() {
   const s = await api("/api/searches");
   $("#searches-yaml").value = s.yaml;
@@ -444,8 +445,23 @@ async function loadSearches() {
     $("#s-exclude").value = (s.simple.exclude_titles || []).join(", ");
     $("#s-jobtype").value = s.simple.job_type || "";
     showCountry();
+  } else if (s.student_visa && !s.exists) {
+    $("#s-jobtype").value = "student";  // a new search starts with what fits a student visa
   }
+  studentVisa = !!s.student_visa;
+  showStudentHint();
 }
+function showStudentHint() {
+  $("#s-student-hint").style.display = studentVisa && $("#s-jobtype").value !== "student" ? "" : "none";
+  // a student wants internships and graduate roles: don't suggest skipping them
+  $("#s-exclude").placeholder = studentVisa ? "senior, lead, principal, manager" : "intern, graduate, senior director";
+}
+$("#s-jobtype").addEventListener("change", showStudentHint);
+$("#s-student-use").addEventListener("click", (e) => {
+  e.preventDefault();
+  $("#s-jobtype").value = "student";
+  $("#s-jobtype").dispatchEvent(new Event("change", { bubbles: true }));  // marks the step unsaved too
+});
 function showCountry() {
   const uk = ["uk", "united kingdom"].includes($("#s-country").value);
   $("#uk-search").style.display = uk ? "" : "none";
@@ -692,6 +708,10 @@ const saveProfile = () => guarded(async () => {
   }
   out.skills_confirmed = $("#skills-confirmed").checked;
   const r = await post("/api/profile", out); await refreshStatus();
+  if (out.work_authorization && "work_permit_type" in out.work_authorization) {  // the search step's student hint
+    studentVisa = /student/i.test(out.work_authorization.work_permit_type);
+    showStudentHint();
+  }
   const missing = r.contact_missing || [];
   // Saved either way; say what's still needed rather than refusing (the skills step comes first)
   toast(missing.length ? "Saved. Still needed in Your profile: your " + missing.join(", ") : "Profile saved");

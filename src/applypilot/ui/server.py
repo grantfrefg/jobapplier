@@ -74,6 +74,15 @@ def browser_install_command() -> tuple[list[str], dict]:
     return [node, cli, "install", "--no-shell", "chromium"], get_driver_env()
 
 
+def _student_visa() -> bool:
+    """The profile says Student visa: the search suggests the student job type."""
+    from applypilot import student
+    try:
+        return student.is_student(config.load_profile())
+    except Exception:  # no profile yet
+        return False
+
+
 def _browser_control_ready() -> bool:
     from applypilot.agent_setup import mcp_command
     return mcp_command() is not None
@@ -931,8 +940,8 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
                 }
             except (yaml.YAMLError, AttributeError, TypeError, ValueError):
                 simple = None
-            return {"exists": True, "yaml": text, "simple": simple}
-        return {"exists": False,
+            return {"exists": True, "yaml": text, "simple": simple, "student_visa": _student_visa()}
+        return {"exists": False, "student_visa": _student_visa(),
                 "yaml": "# Fill in What jobs to look for above and save: this file is written for you.\n"}
 
     @app.post("/api/searches")
@@ -952,8 +961,9 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             if isinstance(excludes, str):
                 excludes = excludes.split(",")
             job_type = str(body.get("job_type") or "")
-            if job_type not in ("", "fulltime", "parttime", "contract"):
-                raise HTTPException(400, "job_type must be fulltime, parttime or contract (or empty for any)")
+            if job_type not in ("", "fulltime", "parttime", "contract", "student"):
+                raise HTTPException(400, "job_type must be fulltime, parttime, contract or student "
+                                         "(or empty for any)")
             text = build_search_yaml(location, roles, str(body.get("country") or "australia"),
                                      bool(body.get("include_remote")), [str(t) for t in excludes], job_type)
         try:

@@ -99,6 +99,9 @@ def test_profile_resume_searches(client):
     assert client.post("/api/searches", json={"location": "Sydney", "roles": ["x"],
                                               "job_type": "gig"}).status_code == 400
     s = client.post("/api/searches", json={"location": "Sydney, NSW", "roles": ["Data Analyst"],
+                                           "job_type": "student"}).json()
+    assert s["simple"]["job_type"] == "student" and s["student_visa"] is False
+    s = client.post("/api/searches", json={"location": "Sydney, NSW", "roles": ["Data Analyst"],
                                            "exclude_titles": "intern, Senior Director,"}).json()
     assert s["simple"]["exclude_titles"] == ["intern", "Senior Director"]
     assert client.post("/api/searches", json={"location": "", "roles": ["x"]}).status_code == 400
@@ -859,3 +862,10 @@ def test_a_job_left_marked_by_a_stopped_run_can_be_skipped_or_cancelled(client):
     assert conn.execute("SELECT redo_requested FROM jobs WHERE url = 'https://ex.com/a'").fetchone()[0] == 0
     assert client.post("/api/jobs/cancel-redo", json={"url": "https://ex.com/b"}).json()["cancelled"] == 1
     assert conn.execute("SELECT redo_requested FROM jobs WHERE url = 'https://ex.com/b'").fetchone()[0] == 0
+
+
+def test_searches_say_when_the_profile_is_on_a_student_visa(client):
+    assert client.get("/api/searches").json()["student_visa"] is False
+    config.PROFILE_PATH.write_text(json.dumps({"work_authorization": {"work_permit_type": "Student visa"}}),
+                                   encoding="utf-8")
+    assert client.get("/api/searches").json()["student_visa"] is True

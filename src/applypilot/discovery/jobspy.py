@@ -216,8 +216,10 @@ def store_jobspy_results(conn: sqlite3.Connection, df, source_label: str) -> tup
 
 # -- Single search execution -------------------------------------------------
 
-# Search settings job_type -> the JobSpy listing types searched (contract also takes temp roles)
-JOB_TYPES = {"fulltime": ["fulltime"], "parttime": ["parttime"], "contract": ["contract", "temporary"]}
+# Search settings job_type -> the JobSpy listing types searched (contract also takes temp roles;
+# student: what fits a student visa's hours, incl. internships and casual/temp work, which boards list apart)
+JOB_TYPES = {"fulltime": ["fulltime"], "parttime": ["parttime"], "contract": ["contract", "temporary"],
+             "student": ["parttime", "internship", "temporary"]}
 
 
 def _scrape_types(kwargs: dict, job_type: str, max_retries: int):

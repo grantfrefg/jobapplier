@@ -23,8 +23,10 @@ log = logging.getLogger(__name__)
 
 API = "https://www.reed.co.uk/api/1.0"
 # Search settings job_type -> Reed's filters (contract also takes temp roles)
+# (Reed has no internship filter: student takes part-time and temp roles)
 JOB_TYPES = {"fulltime": [{"fullTime": "true"}], "parttime": [{"partTime": "true"}],
-             "contract": [{"contract": "true"}, {"temp": "true"}]}
+             "contract": [{"contract": "true"}, {"temp": "true"}],
+             "student": [{"partTime": "true"}, {"temp": "true"}]}
 MAX_RESULTS = 100  # per search; Reed's own maximum page size
 
 
