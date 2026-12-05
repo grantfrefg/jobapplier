@@ -8,6 +8,11 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.7] - 2026-12-05
+
+### Fixed
+- A tailored resume showed only one qualification, so a degree still being studied could go missing. Education is now one line per qualification, and the AI is told to keep in-progress degrees with their dates as written ("2024 - Present", "Expected 2026"). A tailored resume that leaves out a university, college or TAFE from the resume's education section is sent back for another try. The PDF shows each qualification on its own line.
+
 ## [0.20.6] - 2026-12-05
 
 ### Fixed
