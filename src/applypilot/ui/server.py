@@ -400,6 +400,25 @@ def _skills_listed() -> bool:
         v for v in boxes.values() if isinstance(v, list) and any(str(x).strip() for x in v))
 
 
+CONTACT_FIELDS = {"full_name": "name", "email": "email", "phone": "phone"}
+
+
+def _contact_missing(profile: dict | None = None) -> list[str]:
+    """Which of name, email and phone the saved profile still lacks (all three, with no profile)."""
+    if profile is None:
+        try:
+            profile = json.loads(config.PROFILE_PATH.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return list(CONTACT_FIELDS.values())
+    personal = profile.get("personal") or {}
+    return [label for key, label in CONTACT_FIELDS.items() if not str(personal.get(key, "")).strip()]
+
+
+def _docx_template() -> Path:
+    from applypilot.scoring import docx_fill
+    return docx_fill.template_path()
+
+
 def _example_skills_left() -> list[str]:
     """Example skills from the profile template that the user never replaced (and doesn't
     mention in their resume). Tailoring ignores them; Setup asks the user to fix the list."""
@@ -637,7 +656,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             "tier": tier,
             "tier_label": config.TIER_LABELS.get(tier, ""),
             "checks": {
-                "profile": config.PROFILE_PATH.exists(),
+                "profile": config.PROFILE_PATH.exists() and not _contact_missing(),
                 "resume_txt": config.RESUME_PATH.exists(),
                 "resume_pdf": config.RESUME_PDF_PATH.exists(),
                 "searches": config.SEARCH_CONFIG_PATH.exists(),
@@ -778,7 +797,25 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             config.RESUME_PDF_PATH.write_bytes(data)
             from applypilot.scoring import style_match
             style_match.save_from(config.RESUME_PDF_PATH)  # for the "Match my resume" layout
-        return get_resume()
+        # Only a PDF or Word file and no pasted text: read the text out of the file. The AI works from the
+        # text, and saving just the file used to say "Resume saved" with the resume text still empty.
+        text_from, text_missing = "", False
+        uploaded = [(name, path) for name, path, f in (
+            ("your PDF", config.RESUME_PDF_PATH, pdf), ("your Word file", _docx_template(), docx))
+            if f is not None and f.filename]
+        if not text.strip() and uploaded:
+            from applypilot.own_docs import extract_text
+            for name, path in uploaded:
+                found = extract_text(path)
+                if len(found.split()) >= 40:  # a real resume, not a scanned image's few stray words
+                    config.RESUME_PATH.write_text(found + "\n", encoding="utf-8")
+                    text_from = name
+                    break
+            else:
+                text_missing = not config.RESUME_PATH.exists()
+        if not text.strip() and not uploaded and not config.RESUME_PATH.exists():
+            raise HTTPException(400, "Paste your resume's text, or choose your resume as a PDF or Word file")
+        return {**get_resume(), "text_from": text_from, "text_missing": text_missing}
 
     # -- your stories (cover letters and "tell us about a time" answers) -----
 
@@ -849,10 +886,9 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
 
     @app.post("/api/profile")
     def save_profile(body: dict) -> dict:
-        personal = body.get("personal") or {}
-        missing = [k for k in ("full_name", "email", "phone") if not str(personal.get(k, "")).strip()]
-        if missing:
-            raise HTTPException(400, f"Required: {', '.join(missing)}")
+        # Name, email and phone aren't required to save: Setup's Industry and skills step saves the profile
+        # before you reach Your profile, and refusing it ("Required: full_name, email, phone") lost the skills.
+        # The profile counts as done, and applying works, once they're filled in.
         from applypilot import profile_options as po
         confirmed = bool(body.pop("skills_confirmed", False))
         body = po.normalise_profile(body)
@@ -870,7 +906,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             raise HTTPException(400, "Pick one of the listed options for: "
                                 + ", ".join(b.split(".", 1)[1].replace("_", " ") for b in bad))
         config.PROFILE_PATH.write_text(json.dumps(body, indent=2, ensure_ascii=False), encoding="utf-8")
-        return get_profile()
+        return {**get_profile(), "contact_missing": _contact_missing(body)}
 
     # -- searches ----------------------------------------------------------
 
@@ -1480,8 +1516,10 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         url = str(body.get("url") or "").strip()
         if not url:
             raise HTTPException(400, "Pick a job to apply to")
-        if not config.PROFILE_PATH.exists():
-            raise HTTPException(400, "Save your profile first (Setup tab)")
+        missing = _contact_missing()
+        if missing:
+            raise HTTPException(400, "Add your " + ", ".join(missing) + " first (Setup → Your profile): "
+                                     "application forms need them")
         engine = config.get_execution_engine()
         if engine == config.ENGINE_LOCAL_PLAYWRIGHT:
             if not config.get_llm_provider():

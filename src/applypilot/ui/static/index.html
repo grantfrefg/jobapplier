@@ -137,7 +137,7 @@
     <div class="setup-panel" data-step="resume" data-title="Your resume">
       <div class="card">
         <h2>Your resume</h2>
-        <p class="sub">Paste the plain text (the AI reads this) and optionally upload your PDF.</p>
+        <p class="sub">Paste your resume's text, or just choose your PDF or Word file below and its text is read from it (the AI works from the text, so check it).</p>
         <textarea id="resume-text" placeholder="Paste your full resume as plain text…"></textarea>
         <label for="resume-pdf">Resume PDF <span id="pdf-state" class="muted"></span></label>
         <input type="file" id="resume-pdf" accept="application/pdf">
@@ -216,6 +216,7 @@
         <p class="sub">How tailored resumes look as PDFs. Every layout is one column of real text, so applicant
           tracking systems read them the same way. Changes apply to new resumes; to restyle ones already made, use
           <b>Run a step again → PDF</b> on the Find tab (no AI needed).</p>
+        <p class="look-saved" id="look-saved"></p>
         <div id="look-thumbs" class="look-thumbs" role="radiogroup" aria-label="Layout"></div>
         <div class="row">
           <label style="margin:0">Layout

@@ -66,7 +66,14 @@ def test_settings_roundtrip_masks_secrets(client):
 def test_profile_resume_searches(client):
     template = client.get("/api/profile").json()
     assert template["exists"] is False and "personal" in template["profile"]
-    assert client.post("/api/profile", json={"personal": {"full_name": ""}}).status_code == 400
+    # Without name, email and phone it still saves (Setup's skills step saves before Your profile), says
+    # what's missing, doesn't count as done, and applying waits for them
+    partial = client.post("/api/profile", json={"personal": {"full_name": ""},
+                                                "skills_boundary": {"tools": ["Excel"]}})
+    assert partial.status_code == 200 and partial.json()["contact_missing"] == ["name", "email", "phone"]
+    assert client.get("/api/status").json()["checks"]["profile"] is False
+    refused = client.post("/api/apply", json={"url": "https://jobs.example/1"})
+    assert refused.status_code == 400 and "name, email, phone" in refused.json()["detail"]
     saved = client.post("/api/profile", json=PROFILE).json()
     assert saved["exists"] and saved["profile"]["personal"]["full_name"] == "Jane Quinn Doe"
     # Missing template keys are filled in for the form
@@ -78,7 +85,8 @@ def test_profile_resume_searches(client):
 
     r = client.post("/api/resume", data={"text": RESUME},
                     files={"pdf": ("cv.pdf", b"%PDF-1.4 x", "application/pdf")})
-    assert r.json() == {"text": RESUME.strip() + "\n", "has_pdf": True, "has_docx": False, "has_style": False}
+    assert r.json() == {"text": RESUME.strip() + "\n", "has_pdf": True, "has_docx": False, "has_style": False,
+                        "text_from": "", "text_missing": False}  # text was pasted, so none is read from the PDF
     assert client.post("/api/resume", files={"pdf": ("x.pdf", b"nope", "application/pdf")}).status_code == 400
 
     s = client.post("/api/searches", json={"location": "Sydney, NSW", "country": "australia",
@@ -815,3 +823,27 @@ def test_skills_step_needs_some_skills(client):
     p["skills_boundary"] = {"platforms_and_tools": ["Google Ads"]}
     client.post("/api/profile", json=p)
     assert client.get("/api/status").json()["skills_listed"] is True
+
+
+def test_resume_text_is_read_from_an_uploaded_pdf(client, tmp_path):
+    """Saving only a PDF said "Resume saved" with the resume text (what the AI reads) still empty."""
+    from pathlib import Path
+    pdf = (Path(__file__).parent / "fixtures" / "styled_resume.pdf").read_bytes()
+    r = client.post("/api/resume", data={"text": ""}, files={"pdf": ("cv.pdf", pdf, "application/pdf")}).json()
+    assert r["text_from"] == "your PDF" and len(r["text"].split()) >= 40 and r["text_missing"] is False
+    assert client.get("/api/status").json()["checks"]["resume_txt"] is True
+
+
+def test_a_scanned_pdf_says_the_text_is_still_needed(client, tmp_path):
+    import io
+    from pypdf import PdfWriter
+    w = PdfWriter()
+    w.add_blank_page(width=595, height=842)  # an image-only scan has no text to read either
+    buf = io.BytesIO()
+    w.write(buf)
+    r = client.post("/api/resume", data={"text": ""},
+                    files={"pdf": ("scan.pdf", buf.getvalue(), "application/pdf")}).json()
+    assert r["text_from"] == "" and r["text_missing"] is True and r["has_pdf"] is True
+    # Save with nothing new and still no text: say what's needed rather than "Resume saved"
+    empty = client.post("/api/resume", data={"text": ""})
+    assert empty.status_code == 400 and "Paste your resume" in empty.json()["detail"]

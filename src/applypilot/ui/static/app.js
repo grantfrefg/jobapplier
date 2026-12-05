@@ -214,6 +214,7 @@ async function loadSettings() {
   $("#look-rights").value = s.SHOW_WORK_RIGHTS || "auto";
   $("#look-pages").value = s.RESUME_PAGES || "auto";
   refreshLookPreview();
+  showLookSaved(false);
   $("#codex-model").value = s.CODEX_MODEL || "";
   showProvider(); showEngine();
   $("#daily-limit").value = s.GEMINI_DAILY_LIMIT || "";
@@ -419,11 +420,17 @@ $("#save-resume").addEventListener("click", () => guarded(async () => {
   fd.append("text", $("#resume-text").value);
   if ($("#resume-pdf").files[0]) fd.append("pdf", $("#resume-pdf").files[0]);
   if ($("#resume-docx").files[0]) fd.append("docx", $("#resume-docx").files[0]);
-  await post("/api/resume", fd);
+  const r = await post("/api/resume", fd);
   $("#resume-pdf").value = ""; $("#resume-docx").value = "";
   refreshLookPreview();
   await loadResume(); await refreshStatus();
-}, "Resume saved"));
+  // The AI reads the text, not the file: say where it came from, or that it's still needed
+  if (r.text_from) toast("Resume saved. Its text was read from " + r.text_from + ": check it in the box above " +
+                         "and fix anything that came out jumbled.");
+  else if (r.text_missing) toast("Your file is saved, but no text could be read from it (a scanned PDF?). Paste " +
+                                 "your resume's text into the box: the AI reads the text, not the file.", true);
+  else toast("Resume saved");
+}));
 
 // ---------- setup: searches ----------
 async function loadSearches() {
@@ -684,8 +691,11 @@ const saveProfile = () => guarded(async () => {
       ? input.value.split(",").map((v) => v.trim()).filter(Boolean) : input.value.trim();
   }
   out.skills_confirmed = $("#skills-confirmed").checked;
-  await post("/api/profile", out); await refreshStatus();
-}, "Profile saved");
+  const r = await post("/api/profile", out); await refreshStatus();
+  const missing = r.contact_missing || [];
+  // Saved either way; say what's still needed rather than refusing (the skills step comes first)
+  toast(missing.length ? "Saved. Still needed in Your profile: your " + missing.join(", ") : "Profile saved");
+});
 $("#save-profile").addEventListener("click", saveProfile);
 $$(".save-profile").forEach((b) => b.addEventListener("click", saveProfile));
 
@@ -788,6 +798,17 @@ function lookNote() {
   note.textContent = text; note.style.display = text ? "" : "none";
   $("#look-accent").closest("label").style.display = ["mine", "word"].includes(layout) ? "none" : "";
 }
+// There's no Save button here: every change saves at once. Say so, with what's in use, so it doesn't look like
+// nothing happened (clicking a preview only opens it full size; "Use this layout" there picks it)
+function showLookSaved(justSaved) {
+  const layout = $("#look-layout").value;
+  const colour = ["mine", "word"].includes(layout) ? "" : ", " + $("#look-accent").selectedOptions[0].textContent.toLowerCase();
+  $("#look-saved").replaceChildren(
+    el("b", {}, (justSaved ? "✓ Saved. " : "") + "In use: " + (THUMB_NAMES[layout] || layout) + colour + "."),
+    " Changes here save as you make them, so there's no Save button. Click a preview to see it full size, then " +
+    "\"Use this layout\" to pick it.");
+  $("#look-saved").classList.toggle("just-saved", !!justSaved);
+}
 for (const id of ["look-layout", "look-accent", "look-tagline", "look-tech", "look-rights", "look-pages"]) {
   $("#" + id).addEventListener("change", () => guarded(async () => {
     await post("/api/settings", {
@@ -796,6 +817,7 @@ for (const id of ["look-layout", "look-accent", "look-tagline", "look-tech", "lo
       RESUME_TECH_LINE: $("#look-tech").checked ? "on" : "off", SHOW_WORK_RIGHTS: $("#look-rights").value,
       RESUME_PAGES: $("#look-pages").value });
     refreshLookPreview();
+    showLookSaved(true);
   }, "Resume look saved (applies to new PDFs; Run a step again → PDF restyles the rest)"));
 }
 // ---------- setup: your stories ----------

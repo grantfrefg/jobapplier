@@ -212,3 +212,6 @@
   button.btn:disabled { opacity: 1; background: var(--bg); color: var(--muted); border: 1px dashed var(--border); }
   .chosen-note { align-self: center; font-size: 13px; }
   select:disabled { opacity: .55; cursor: not-allowed; }
+  .look-saved { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; font-size: 13px; color: var(--muted);
+                background: var(--bg); border: 1px solid var(--border); }
+  .look-saved.just-saved { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
