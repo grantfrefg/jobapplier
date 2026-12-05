@@ -19,6 +19,9 @@ Entries up to 0.3.0 are from the original ApplyPilot.
   reads, stayed empty, so "Resume text" never ticked. With the text box empty, the text is now read from the file
   and shown for checking ("Its text was read from your PDF: check it"). A scanned PDF with no readable text says
   to paste the text instead, and Save with nothing at all says what's needed.
+- **Resume look had no Save button and no sign that changes were kept.** They save as you make them; the step now
+  says so, with what's in use ("✓ Saved. In use: Classic, green."), and that clicking a preview only opens it
+  full size ("Use this layout" picks it).
 
 ## [0.20.3] - 2026-12-01
 

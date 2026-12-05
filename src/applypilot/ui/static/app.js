@@ -214,6 +214,7 @@ async function loadSettings() {
   $("#look-rights").value = s.SHOW_WORK_RIGHTS || "auto";
   $("#look-pages").value = s.RESUME_PAGES || "auto";
   refreshLookPreview();
+  showLookSaved(false);
   $("#codex-model").value = s.CODEX_MODEL || "";
   showProvider(); showEngine();
   $("#daily-limit").value = s.GEMINI_DAILY_LIMIT || "";
@@ -797,6 +798,17 @@ function lookNote() {
   note.textContent = text; note.style.display = text ? "" : "none";
   $("#look-accent").closest("label").style.display = ["mine", "word"].includes(layout) ? "none" : "";
 }
+// There's no Save button here: every change saves at once. Say so, with what's in use, so it doesn't look like
+// nothing happened (clicking a preview only opens it full size; "Use this layout" there picks it)
+function showLookSaved(justSaved) {
+  const layout = $("#look-layout").value;
+  const colour = ["mine", "word"].includes(layout) ? "" : ", " + $("#look-accent").selectedOptions[0].textContent.toLowerCase();
+  $("#look-saved").replaceChildren(
+    el("b", {}, (justSaved ? "✓ Saved. " : "") + "In use: " + (THUMB_NAMES[layout] || layout) + colour + "."),
+    " Changes here save as you make them, so there's no Save button. Click a preview to see it full size, then " +
+    "\"Use this layout\" to pick it.");
+  $("#look-saved").classList.toggle("just-saved", !!justSaved);
+}
 for (const id of ["look-layout", "look-accent", "look-tagline", "look-tech", "look-rights", "look-pages"]) {
   $("#" + id).addEventListener("change", () => guarded(async () => {
     await post("/api/settings", {
@@ -805,6 +817,7 @@ for (const id of ["look-layout", "look-accent", "look-tagline", "look-tech", "lo
       RESUME_TECH_LINE: $("#look-tech").checked ? "on" : "off", SHOW_WORK_RIGHTS: $("#look-rights").value,
       RESUME_PAGES: $("#look-pages").value });
     refreshLookPreview();
+    showLookSaved(true);
   }, "Resume look saved (applies to new PDFs; Run a step again → PDF restyles the rest)"));
 }
 // ---------- setup: your stories ----------
