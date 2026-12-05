@@ -205,6 +205,21 @@ def normalize(text: str) -> str:
     return " " + " ".join(re.findall(r"[a-z0-9+#./-]+", plain)) + " "
 
 
+def is_letter_spaced(text: str) -> bool:
+    """Text copied out of some PDFs (Canva and other design tools) has a space between every letter:
+    "P o w e r  B I". Most of its "words" are then single letters."""
+    words = re.findall(r"[A-Za-z]+", text or "")
+    return len(words) >= 20 and sum(len(w) == 1 for w in words) / len(words) > 0.5
+
+
+def unspace(text: str) -> str:
+    """Letter-spaced text back into words: single spaces sit between letters, two or more between words."""
+    if not is_letter_spaced(text):
+        return text
+    return "\n".join(" ".join(part.replace(" ", "") for part in re.split(r" {2,}", line.strip()))
+                     for line in (text or "").splitlines())
+
+
 def _stem(word: str) -> str:
     word = word.strip("./-")
     word = re.sub(r"(?<=[a-z])i([sz])(e|ed|es|ing|ation|ations)$", r"i\1\2", word).replace("iz", "is")
@@ -233,8 +248,10 @@ class Source:
     """The real facts: the original resume, plus skills the user listed in their profile."""
 
     def __init__(self, resume_text: str, extra_skills: list[str] | None = None):
-        self.raw = resume_text or ""
-        self.text = normalize(resume_text)
+        # A resume saved letter-spaced ("P o w e r  B I") matched nothing: Power BI and its employers were
+        # all "not in the resume"
+        self.raw = unspace(resume_text or "")
+        self.text = normalize(self.raw)
         for group in ALIASES:  # a short or long form in the resume stands for all of them
             if any(re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", self.text) for a in group):
                 self.text += " " + " ; ".join(sorted(group)) + " "
@@ -249,7 +266,11 @@ class Source:
         if not p:
             return True
         pattern = rf"(?<![a-z0-9]){re.escape(p)}(?:e?s)?(?![a-z0-9])"
-        return bool(re.search(pattern, self.text)) or any(re.search(pattern, e) for e in self.extra)
+        if re.search(pattern, self.text) or any(re.search(pattern, e) for e in self.extra):
+            return True
+        # "Power-BI" and "Power BI", "e-commerce" and "e commerce": a hyphen and a space are the same here
+        flat = rf"(?<![a-z0-9]){re.escape(p.replace('-', ' '))}(?:e?s)?(?![a-z0-9])"
+        return any(re.search(flat, t.replace("-", " ")) for t in (self.text, *self.extra))
 
     def names_employer(self, name: str) -> bool:
         """The name appears as an employer, not as the start of a longer name ("Google" in

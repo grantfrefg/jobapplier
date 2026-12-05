@@ -320,3 +320,23 @@ def test_smart_extract_skips_jobs_without_a_title(tmp_path, monkeypatch):
     assert new == 1
     assert [r[0] for r in conn.execute("SELECT title FROM jobs")] == ["Data Analyst"]
     database.close_connection(tmp_path / "jobs.db")
+
+
+SPACED = ("S K I L L S\nT o o l s :  P o w e r  B I ,  S Q L ,  E x c e l\nE X P E R I E N C E\n"
+          "D a t a  A n a l y s t ,  T r i p . c o m   2 0 2 1  -  P r e s e n t\n"
+          "A n a l y s t ,  K A N T A R   2 0 1 9  -  2 0 2 1")
+
+
+def test_a_letter_spaced_resume_is_read_as_words(tmp_path, monkeypatch):
+    """Text copied out of some PDFs has a space between every letter, so Power BI, Trip.com and KANTAR were all
+    "not in the resume": tailoring removed the skill and flagged the employers."""
+    from applypilot.scoring.facts import Source, unspace
+    assert "Tools: Power BI, SQL, Excel" in unspace(SPACED)
+    src = Source(SPACED)
+    assert src.mentions("Power BI") and src.names_employer("Trip.com") and src.names_employer("KANTAR")
+    normal = "Analyst at Acme. I built a model. A team of 4 used it daily for reporting and planning work."
+    assert unspace(normal) == normal  # ordinary text is left alone
+    monkeypatch.setattr(config, "RESUME_PATH", tmp_path / "resume.txt")
+    (tmp_path / "resume.txt").write_text(SPACED)
+    config.fix_resume_file()
+    assert "Data Analyst, Trip.com 2021 - Present" in (tmp_path / "resume.txt").read_text()

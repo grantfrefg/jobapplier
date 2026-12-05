@@ -195,6 +195,19 @@ def location_accept_patterns(location: str) -> list[str]:
     return list(dict.fromkeys(patterns))
 
 
+def fix_resume_file() -> None:
+    """A resume saved letter-spaced ("P o w e r  B I", as some PDFs copy out) is rewritten as normal words, so the
+    AI and the fact checks read it (its tools and employers all came out "not in the resume")."""
+    try:
+        text = RESUME_PATH.read_text(encoding="utf-8")
+    except OSError:
+        return
+    from applypilot.scoring.facts import unspace
+    fixed = unspace(text)
+    if fixed != text:
+        RESUME_PATH.write_text(fixed.strip() + "\n", encoding="utf-8")
+
+
 def load_location_filter(search_cfg: dict | None = None) -> tuple[list[str], list[str]]:
     """(accept, reject) location patterns from searches.yaml."""
     if search_cfg is None:

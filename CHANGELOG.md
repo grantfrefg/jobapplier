@@ -19,6 +19,10 @@ Entries up to 0.3.0 are from the original ApplyPilot.
   until a run finished it, so one the run kept failing on couldn't be skipped. It's now locked only while a run is
   going; otherwise it says it's waiting and can be ticked, skipped (which drops the rewrite), or cancelled with
   **More… → Cancel the rewrite**.
+- **"Power BI" removed, and real employers flagged, though they're in the resume.** Text copied out of some PDFs
+  (Canva and other design tools) has a space between every letter ("P o w e r  B I"), so the fact checks found
+  none of its tools or employers. Such text is now joined back into words when the resume is saved, and a resume
+  already saved that way is fixed when the app starts. "Power-BI" and "Power BI" now count as the same skill.
 
 ### Changed
 - **Jobs scoring 1–2 are hidden** on Find jobs (Choose jobs to tailor) and the Apply tab: overseas, citizens only, a

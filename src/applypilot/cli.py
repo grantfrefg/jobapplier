@@ -41,6 +41,8 @@ def _bootstrap() -> None:
     load_env()
     ensure_dirs()
     init_db()
+    from applypilot.config import fix_resume_file
+    fix_resume_file()
 
 
 def _version_callback(value: bool) -> None:
