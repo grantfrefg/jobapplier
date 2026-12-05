@@ -117,6 +117,8 @@ def _store_jobs_filtered(
             url = urljoin(base, url)  # e.g. Jora links are "/job/..."
         if not url.startswith(("http://", "https://")):
             continue  # read from the page by the AI: never keep "javascript:" or other non-web links
+        if not str(job.get("title") or "").strip():
+            continue  # the AI couldn't read a title: nothing to score or tailor
         if not _location_ok(job.get("location"), accept_locs, reject_locs):
             filtered += 1
             continue

@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from applypilot import stories
 from applypilot.budget import BudgetExhausted
 from applypilot.config import RESUME_PATH, TAILORED_DIR, load_profile
-from applypilot.database import finish_redo, get_connection, get_jobs_by_stage, mark_duplicates
+from applypilot.database import job_title as title_of, finish_redo, get_connection, get_jobs_by_stage, mark_duplicates
 from applypilot.llm import get_client
 from applypilot.scoring import facts, look, voice
 from applypilot import market
@@ -866,6 +866,39 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
     results: list[dict] = []
     stats: dict[str, int] = {"approved": 0, "flagged": 0, "failed_validation": 0, "failed_judge": 0, "error": 0}
 
+    def save_result(r: dict) -> None:
+        """Record one job's result at once: they used to be saved only after the last job, so a run that
+        stopped partway lost the documents it had already written."""
+        now = datetime.now(timezone.utc).isoformat()
+        if r["url"] in redo_urls:
+            finish_redo(conn, r["url"])
+        if r["status"] in USABLE:
+            flagged = r["status"] == "flagged"
+            conn.execute(
+                "UPDATE jobs SET tailored_resume_path=?, tailored_at=?, "
+                "tailor_attempts=COALESCE(tailor_attempts,0)+1, "
+                # your own resume's ATS check stays while you're using it
+                "ats_score=CASE WHEN own_resume_path IS NULL THEN ? ELSE ats_score END, "
+                "ats_report=CASE WHEN own_resume_path IS NULL THEN ? ELSE ats_report END, "
+                "tailor_status=?, tailor_issues=? WHERE url=?",
+                (r["path"], now, (r.get("ats") or {}).get("score"),
+                 json.dumps(r["ats"]) if r.get("ats") else None,
+                 "flagged" if flagged else "approved", r.get("flag") if flagged else None, r["url"]),
+            )
+            if r.get("cover_letter_path"):
+                conn.execute(
+                    "UPDATE jobs SET cover_letter_path=?, cover_letter_at=?, "
+                    "cover_attempts=COALESCE(cover_attempts,0)+1 WHERE url=?",
+                    (r["cover_letter_path"], now, r["url"]),
+                )
+        else:
+            conn.execute(
+                "UPDATE jobs SET tailor_attempts=COALESCE(tailor_attempts,0)+1, "
+                "tailor_status=?, tailor_issues=? WHERE url=?",
+                (r["status"], r.get("reason") or None, r["url"]),
+            )
+        conn.commit()
+
     for job in jobs:
         completed += 1
         try:
@@ -874,7 +907,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             total_requests += report["requests"]
 
             # Build safe filename prefix
-            safe_title = re.sub(r"[^\w\s-]", "", job["title"])[:50].strip().replace(" ", "_")
+            safe_title = re.sub(r"[^\w\s-]", "", title_of(job))[:50].strip().replace(" ", "_")
             safe_site = re.sub(r"[^\w\s-]", "", job.get("company") or job["site"])[:20].strip().replace(" ", "_")
             prefix = f"{safe_site}_{safe_title}"
 
@@ -938,7 +971,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
                 "url": job["url"],
                 "path": str(txt_path),
                 "pdf_path": pdf_path,
-                "title": job["title"],
+                "title": title_of(job),
                 "site": job["site"],
                 "status": report["status"],
                 "ats": report.get("ats"),
@@ -954,14 +987,18 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             break
         except Exception as e:
             result = {
-                "url": job["url"], "title": job["title"], "site": job["site"],
+                "url": job["url"], "title": title_of(job), "site": job["site"],
                 "status": "error", "attempts": 0, "path": None, "pdf_path": None,
                 "reason": str(e)[:300],
             }
-            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), job["title"][:40], e)
+            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), title_of(job)[:40], e)
 
         results.append(result)
         stats[result.get("status", "error")] = stats.get(result.get("status", "error"), 0) + 1
+        try:
+            save_result(result)
+        except Exception as e:  # one job's bookkeeping never stops the others
+            log.error("Couldn't record %s: %s", (result.get("title") or "Untitled job")[:40], e)
 
         elapsed = time.time() - t0
         rate = completed / elapsed if elapsed > 0 else 0
@@ -972,7 +1009,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             result.get("attempts", "?"),
             result.get("requests", "?"),
             rate * 60,
-            result["title"][:40],
+            (result.get("title") or "Untitled job")[:40],
         )
         if result["status"] == "flagged":
             log.info("    Kept, with a critical note: %s", result["flag"])
@@ -981,38 +1018,6 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             log.info("    %s", explain_failure(result["status"], result.get("reason", ""), tries,
                                                kept_old=bool(job.get("tailored_resume_path"))))
 
-    # Persist to DB: increment attempt counter for ALL, save path only for approved
-    now = datetime.now(timezone.utc).isoformat()
-    _success_statuses = USABLE
-    for r in results:
-        if r["url"] in redo_urls:
-            finish_redo(conn, r["url"])
-        if r["status"] in _success_statuses:
-            flagged = r["status"] == "flagged"
-            conn.execute(
-                "UPDATE jobs SET tailored_resume_path=?, tailored_at=?, "
-                "tailor_attempts=COALESCE(tailor_attempts,0)+1, "
-                # your own resume's ATS check stays while you're using it
-                "ats_score=CASE WHEN own_resume_path IS NULL THEN ? ELSE ats_score END, "
-                "ats_report=CASE WHEN own_resume_path IS NULL THEN ? ELSE ats_report END, "
-                "tailor_status=?, tailor_issues=? WHERE url=?",
-                (r["path"], now, (r.get("ats") or {}).get("score"),
-                 json.dumps(r["ats"]) if r.get("ats") else None,
-                 "flagged" if flagged else "approved", r.get("flag") if flagged else None, r["url"]),
-            )
-            if r.get("cover_letter_path"):
-                conn.execute(
-                    "UPDATE jobs SET cover_letter_path=?, cover_letter_at=?, "
-                    "cover_attempts=COALESCE(cover_attempts,0)+1 WHERE url=?",
-                    (r["cover_letter_path"], now, r["url"]),
-                )
-        else:
-            conn.execute(
-                "UPDATE jobs SET tailor_attempts=COALESCE(tailor_attempts,0)+1, "
-                "tailor_status=?, tailor_issues=? WHERE url=?",
-                (r["status"], r.get("reason") or None, r["url"]),
-            )
-    conn.commit()
 
     elapsed = time.time() - t0
     cover_letters = sum(1 for r in results if r.get("cover_letter_path"))

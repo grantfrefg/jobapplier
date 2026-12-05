@@ -847,3 +847,15 @@ def test_a_scanned_pdf_says_the_text_is_still_needed(client, tmp_path):
     # Save with nothing new and still no text: say what's needed rather than "Resume saved"
     empty = client.post("/api/resume", data={"text": ""})
     assert empty.status_code == 400 and "Paste your resume" in empty.json()["detail"]
+
+
+def test_a_job_left_marked_by_a_stopped_run_can_be_skipped_or_cancelled(client):
+    """A run that crashed left jobs marked "Being tailored", and they couldn't be ticked, skipped or changed."""
+    conn = database.get_connection()
+    for url in ("https://ex.com/a", "https://ex.com/b"):
+        conn.execute("INSERT INTO jobs (url, title, fit_score, redo_requested) VALUES (?, 'Analyst', 8, 1)", (url,))
+    conn.commit()
+    client.post("/api/jobs/skip", json={"urls": ["https://ex.com/a"], "skip": True})
+    assert conn.execute("SELECT redo_requested FROM jobs WHERE url = 'https://ex.com/a'").fetchone()[0] == 0
+    assert client.post("/api/jobs/cancel-redo", json={"url": "https://ex.com/b"}).json()["cancelled"] == 1
+    assert conn.execute("SELECT redo_requested FROM jobs WHERE url = 'https://ex.com/b'").fetchone()[0] == 0

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from applypilot.budget import BudgetExhausted
 from applypilot.config import COVER_LETTER_DIR, RESUME_PATH, load_profile
-from applypilot.database import get_connection, mark_duplicates
+from applypilot.database import job_title, get_connection, mark_duplicates
 from applypilot.llm import get_client
 from applypilot.scoring import voice
 from applypilot import market
@@ -337,6 +337,17 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
     results: list[dict] = []
     error_count = 0
 
+    def save_letter(r: dict) -> None:
+        """Record one job's letter at once (they were saved only after the last job, so a run that stopped
+        partway lost the letters it had already written)."""
+        if r.get("path"):
+            conn.execute("UPDATE jobs SET cover_letter_path=?, cover_letter_at=?, "
+                         "cover_attempts=COALESCE(cover_attempts,0)+1 WHERE url=?",
+                         (r["path"], datetime.now(timezone.utc).isoformat(), r["url"]))
+        else:
+            conn.execute("UPDATE jobs SET cover_attempts=COALESCE(cover_attempts,0)+1 WHERE url=?", (r["url"],))
+        conn.commit()
+
     for job in jobs:
         completed += 1
         try:
@@ -344,7 +355,7 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
                                           validation_mode=validation_mode)
 
             # Build safe filename prefix
-            safe_title = re.sub(r"[^\w\s-]", "", job["title"])[:50].strip().replace(" ", "_")
+            safe_title = re.sub(r"[^\w\s-]", "", job_title(job))[:50].strip().replace(" ", "_")
             safe_site = re.sub(r"[^\w\s-]", "", job["site"])[:20].strip().replace(" ", "_")
             prefix = f"{safe_site}_{safe_title}"
 
@@ -363,46 +374,32 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
                 "url": job["url"],
                 "path": str(cl_path),
                 "pdf_path": pdf_path,
-                "title": job["title"],
+                "title": job_title(job),
                 "site": job["site"],
             }
             results.append(result)
+            save_letter(result)
 
             elapsed = time.time() - t0
             rate = completed / elapsed if elapsed > 0 else 0
             log.info(
                 "%d/%d [OK] | %.1f jobs/min | %s",
-                completed, len(jobs), rate * 60, result["title"][:40],
+                completed, len(jobs), rate * 60, (result.get("title") or "Untitled job")[:40],
             )
         except BudgetExhausted as e:
             log.warning("%s Stopping: %d jobs left for the next run.", e, len(jobs) - completed + 1)
             break
         except Exception as e:
             result = {
-                "url": job["url"], "title": job["title"], "site": job["site"],
+                "url": job["url"], "title": job_title(job), "site": job["site"],
                 "path": None, "pdf_path": None, "error": str(e),
             }
             error_count += 1
             results.append(result)
-            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), job["title"][:40], e)
+            save_letter(result)
+            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), job_title(job)[:40], e)
 
-    # Persist to DB: increment attempt counter for ALL, save path only for successes
-    now = datetime.now(timezone.utc).isoformat()
-    saved = 0
-    for r in results:
-        if r.get("path"):
-            conn.execute(
-                "UPDATE jobs SET cover_letter_path=?, cover_letter_at=?, "
-                "cover_attempts=COALESCE(cover_attempts,0)+1 WHERE url=?",
-                (r["path"], now, r["url"]),
-            )
-            saved += 1
-        else:
-            conn.execute(
-                "UPDATE jobs SET cover_attempts=COALESCE(cover_attempts,0)+1 WHERE url=?",
-                (r["url"],),
-            )
-    conn.commit()
+    saved = sum(1 for r in results if r.get("path"))
 
     elapsed = time.time() - t0
     log.info("Cover letters done in %.1fs: %d generated, %d errors", elapsed, saved, error_count)

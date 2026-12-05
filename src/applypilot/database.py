@@ -64,6 +64,12 @@ def close_connection(db_path: Path | str | None = None) -> None:
             conn.close()
 
 
+def job_title(job: dict) -> str:
+    """A job's title for logs and file names: an AI-read listing can lack one (a job with no title stopped a
+    whole tailoring run with "'NoneType' object is not subscriptable")."""
+    return str(job.get("title") or "").strip() or "Untitled job"
+
+
 def init_db(db_path: Path | str | None = None) -> sqlite3.Connection:
     """Create the full jobs table with all columns from every pipeline stage.
 
@@ -509,9 +515,24 @@ def choose_for_tailoring(conn: sqlite3.Connection, urls: list[str],
 
 
 def skip_tailoring(conn: sqlite3.Connection, urls: list[str], skip: bool = True) -> None:
-    """Leave these jobs out of tailoring (and the chooser), or put them back."""
+    """Leave these jobs out of tailoring (and the chooser), or put them back. Skipping also drops a pending
+    rewrite (Redo / Tailor ticked jobs), so a job a run keeps failing on can be set aside."""
     conn.executemany("UPDATE jobs SET tailor_skipped = ? WHERE url = ?", [(int(skip), u) for u in urls])
+    if skip:
+        conn.executemany("UPDATE jobs SET redo_requested = 0 WHERE url = ?", [(u,) for u in urls])
     conn.commit()
+
+
+def cancel_redo(conn: sqlite3.Connection, urls: list[str] | None = None) -> int:
+    """Drop pending rewrites (these jobs', or all when urls is None); returns how many. A run that stopped early
+    left them marked, and a marked job couldn't be ticked, skipped or changed."""
+    if urls is None:
+        n = conn.execute("UPDATE jobs SET redo_requested = 0 WHERE redo_requested = 1").rowcount
+    else:
+        n = sum(conn.execute("UPDATE jobs SET redo_requested = 0 WHERE url = ? AND redo_requested = 1",
+                             (u,)).rowcount for u in urls)
+    conn.commit()
+    return n
 
 
 def finish_redo(conn: sqlite3.Connection, url: str) -> None:

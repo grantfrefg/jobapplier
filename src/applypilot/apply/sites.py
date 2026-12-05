@@ -147,7 +147,7 @@ def locate_jobs(min_score: int = 7, recheck: bool = False, limit: int = 0) -> di
     from playwright.sync_api import sync_playwright
 
     from applypilot.apply import local_engine as le
-    from applypilot.database import apply_link, get_connection, mark_duplicates
+    from applypilot.database import job_title, apply_link, get_connection, mark_duplicates
 
     conn = get_connection()
     mark_duplicates(conn)
@@ -172,11 +172,11 @@ def locate_jobs(min_score: int = 7, recheck: bool = False, limit: int = 0) -> di
                                   datetime.now(timezone.utc).isoformat(), job["url"]))
                     conn.commit()
                     checked += 1
-                    logger.info("  %-45s %s · %s", job["title"][:45], found["name"],
+                    logger.info("  %-45s %s · %s", job_title(job)[:45], found["name"],
                                 ACCOUNT_LABELS.get(found["account"], found["account"]))
                 except Exception as e:
                     failed += 1
-                    logger.warning("  %-45s couldn't check: %s", job["title"][:45], str(e).splitlines()[0][:120])
+                    logger.warning("  %-45s couldn't check: %s", job_title(job)[:45], str(e).splitlines()[0][:120])
                 finally:
                     for tab in context.pages[1:]:
                         try:

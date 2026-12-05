@@ -10,6 +10,23 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [0.20.5] - 2026-12-05
 
+### Fixed
+- **A job with no title stopped tailoring** ("TypeError: 'NoneType' object is not subscriptable" in the log). Sites the
+  AI reads (Jora, Hays...) could save a listing without a title; tailoring then crashed making the resume's file name,
+  and again writing the error to the log, which ended the whole run. Such listings aren't saved any more, and jobs
+  already saved without a title are tailored as "Untitled job" instead of stopping the run.
+- **A run that stopped partway lost the jobs it had already done.** Tailoring and cover letters saved their results
+  only after the last job, so a crash or Stop on one job threw away the documents written for the others. Each
+  job's result is now saved as soon as it's done, and a problem recording one job doesn't stop the rest.
+- **Jobs left "Being tailored" after a run stopped couldn't be clicked.** A job marked for (re)writing was locked
+  until a run finished it, so one the run kept failing on couldn't be skipped. It's now locked only while a run is
+  going; otherwise it says it's waiting and can be ticked, skipped (which drops the rewrite), or cancelled with
+  **More… → Cancel the rewrite**.
+- **"Power BI" removed, and real employers flagged, though they're in the resume.** Text copied out of some PDFs
+  (Canva and other design tools) has a space between every letter ("P o w e r  B I"), so the fact checks found
+  none of its tools or employers. Such text is now joined back into words when the resume is saved, and a resume
+  already saved that way is fixed when the app starts. "Power-BI" and "Power BI" now count as the same skill.
+
 ### Changed
 - **Jobs scoring 1–2 are hidden** on Find jobs (Choose jobs to tailor) and the Apply tab: overseas, citizens only, a
   clearance you don't hold, another field. A line says how many are hidden, with **Show them** (and Hide them).

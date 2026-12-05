@@ -54,7 +54,7 @@ class FakeLLM:
             return self.judge.pop(0) if self.judge else {"verdict": "PASS", "issues": "none"}
         self.calls.append("combined")
         reply = self.combined.pop(0)
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):  # incl. KeyboardInterrupt: the run being stopped
             raise reply
         return reply
 
@@ -296,3 +296,60 @@ def test_explain_failure_wording():
         "it won't be tried again unless you press Try again on the Apply tab (All jobs).")
     assert tailor.explain_failure("failed_judge", "x", 1, kept_old=True) == (
         "The fact-check rejected every draft: x. The job keeps its previous resume and cover letter.")
+
+
+def test_a_job_with_no_title_is_tailored_not_a_crash(tailoring_db, use):
+    """An AI-read listing with no title stopped a whole Redo with "'NoneType' object is not subscriptable"
+    (first the resume's file name, then the error log, read the missing title)."""
+    conn, add = tailoring_db
+    add("https://ex.com/untitled", None, "Sydney Health", 9)
+    add("https://ex.com/next", "BI Analyst", "Other Co", 9)
+    use(FakeLLM(combined=[combined(), combined()]))
+    result = tailor.run_tailoring(min_score=7)
+    assert result["approved"] == 2  # both done: the untitled one didn't stop the run
+    path = conn.execute("SELECT tailored_resume_path FROM jobs WHERE url = 'https://ex.com/untitled'").fetchone()[0]
+    assert path.endswith("Sydney_Health_Untitled_job.txt")
+
+
+def test_smart_extract_skips_jobs_without_a_title(tmp_path, monkeypatch):
+    from applypilot.discovery import smartextract as se
+    conn = database.init_db(tmp_path / "jobs.db")
+    new, _ = se._store_jobs_filtered(conn, [{"url": "https://jobs.example/1", "title": ""},
+                                            {"url": "https://jobs.example/2", "title": "Data Analyst"}],
+                                     "Jora", "json_ld", [], [])
+    assert new == 1
+    assert [r[0] for r in conn.execute("SELECT title FROM jobs")] == ["Data Analyst"]
+    database.close_connection(tmp_path / "jobs.db")
+
+
+SPACED = ("S K I L L S\nT o o l s :  P o w e r  B I ,  S Q L ,  E x c e l\nE X P E R I E N C E\n"
+          "D a t a  A n a l y s t ,  T r i p . c o m   2 0 2 1  -  P r e s e n t\n"
+          "A n a l y s t ,  K A N T A R   2 0 1 9  -  2 0 2 1")
+
+
+def test_a_letter_spaced_resume_is_read_as_words(tmp_path, monkeypatch):
+    """Text copied out of some PDFs has a space between every letter, so Power BI, Trip.com and KANTAR were all
+    "not in the resume": tailoring removed the skill and flagged the employers."""
+    from applypilot.scoring.facts import Source, unspace
+    assert "Tools: Power BI, SQL, Excel" in unspace(SPACED)
+    src = Source(SPACED)
+    assert src.mentions("Power BI") and src.names_employer("Trip.com") and src.names_employer("KANTAR")
+    normal = "Analyst at Acme. I built a model. A team of 4 used it daily for reporting and planning work."
+    assert unspace(normal) == normal  # ordinary text is left alone
+    monkeypatch.setattr(config, "RESUME_PATH", tmp_path / "resume.txt")
+    (tmp_path / "resume.txt").write_text(SPACED)
+    config.fix_resume_file()
+    assert "Data Analyst, Trip.com 2021 - Present" in (tmp_path / "resume.txt").read_text()
+
+
+def test_jobs_finished_before_a_run_stops_are_kept(tailoring_db, use):
+    """Results were saved only after the last job, so a run that stopped partway (a crash, or Stop) lost the
+    documents it had already written."""
+    conn, add = tailoring_db
+    add("https://ex.com/1", "Data Analyst", "Sydney Health", 9)
+    add("https://ex.com/2", "BI Analyst", "Other Co", 8)
+    use(FakeLLM(combined=[combined(), KeyboardInterrupt()]))  # the run is stopped during the second job
+    with pytest.raises(KeyboardInterrupt):
+        tailor.run_tailoring(min_score=7)
+    first = conn.execute("SELECT tailored_resume_path, tailor_status FROM jobs WHERE url = 'https://ex.com/1'").fetchone()
+    assert first[0] and first[1] == "approved"

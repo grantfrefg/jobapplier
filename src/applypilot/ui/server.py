@@ -560,6 +560,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
 
     config.load_env()
     config.ensure_dirs()
+    config.fix_resume_file()
     init_db()
     desktop = config.is_desktop_app()
     if desktop:
@@ -779,8 +780,9 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
     @app.post("/api/resume")
     async def save_resume(text: str = Form(""), pdf: UploadFile | None = File(None),
                           docx: UploadFile | None = File(None)) -> dict:
+        from applypilot.scoring.facts import unspace
         if text.strip():
-            config.RESUME_PATH.write_text(text.strip() + "\n", encoding="utf-8")
+            config.RESUME_PATH.write_text(unspace(text).strip() + "\n", encoding="utf-8")
         if docx is not None and docx.filename:
             from applypilot.scoring import docx_fill
             data = await docx.read()
@@ -806,7 +808,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         if not text.strip() and uploaded:
             from applypilot.own_docs import extract_text
             for name, path in uploaded:
-                found = extract_text(path)
+                found = unspace(extract_text(path))
                 if len(found.split()) >= 40:  # a real resume, not a scanned image's few stray words
                     config.RESUME_PATH.write_text(found + "\n", encoding="utf-8")
                     text_from = name
@@ -1172,6 +1174,15 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         urls = [str(u) for u in body.get("urls") or [] if u]
         skip_tailoring(get_connection(), urls, skip=body.get("skip", True) is not False)
         return {"ok": True, "count": len(urls)}
+
+    @app.post("/api/jobs/cancel-redo")
+    def cancel_redo_jobs(body: dict) -> dict:
+        """Drop pending rewrites: one job's (url) or every job's (no url). Refused while a run is writing them."""
+        from applypilot.database import cancel_redo
+        if task.running:
+            raise HTTPException(409, "A run is still going: press Stop first")
+        url = str(body.get("url") or "").strip()
+        return {"cancelled": cancel_redo(get_connection(), [url] if url else None)}
 
     def _generated_text_path(url: str, kind: str) -> Path:
         if kind not in ("resume", "cover"):

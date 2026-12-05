@@ -962,6 +962,9 @@ async function pollPipeline() {
 const LOW_SCORE = 2;
 const showLow = { choose: false, apply: false };
 const isLow = (j) => j.fit_score != null && j.fit_score <= LOW_SCORE && !j.tailored && !j.applied_at && !j.redo_requested;
+// A job marked to be (re)written is only locked while a run is going: a run that stopped early used to leave it
+// marked and unclickable, with no way to skip it
+const writing = (j) => !!j.redo_requested && !!(lastTask && lastTask.running);
 function lowNote(n, list, reload) {
   if (!n) return "";
   const shown = showLow[list];
@@ -979,7 +982,7 @@ let chooseJobs = [];
 const minScore = () => Number($("#min-score").value || 7);
 const ticked = (j) => picks.has(j.url) ? picks.get(j.url) : $("#choose-view").value === "choose" && j.fit_score >= minScore();
 function chooseCounts() {
-  const n = chooseJobs.filter((j) => !j.redo_requested && ticked(j)).length;
+  const n = chooseJobs.filter((j) => !writing(j) && ticked(j)).length;
   const skipped = $("#choose-view").value === "skipped";
   const t = $("#tailor-chosen");
   t.textContent = n ? "Tailor ticked jobs (" + n + ")" : "Tailor ticked jobs";
@@ -1006,11 +1009,13 @@ async function loadChoose() {
   chooseJobs = showLow.choose ? found : found.filter((j) => !isLow(j));  // Tick all / Tailor only see these
   $("#choose-low").replaceChildren(lowNote(low.length, "choose", loadChoose));
   $("#choose-jobs").replaceChildren(...chooseJobs.map((j) => {
-    const box = el("input", { type: "checkbox", disabled: !!j.redo_requested,
+    const box = el("input", { type: "checkbox", disabled: writing(j),
       onchange: () => { picks.set(j.url, box.checked); chooseCounts(); } });
-    box.checked = !j.redo_requested && ticked(j);
+    box.checked = !writing(j) && ticked(j);
     const notes = [];
-    if (j.redo_requested) notes.push("Being tailored…");
+    if (writing(j)) notes.push("Being tailored…");
+    else if (j.redo_requested) notes.push("Waiting to be tailored (the last run stopped first): tick it and press " +
+                                          "Tailor ticked jobs, or Skip it");
     else if (TAILOR_FAILED[j.tailor_status]) notes.push("Tried before: " + TAILOR_FAILED[j.tailor_status]);
     if (j.own_cover) notes.push("Has your own cover letter");
     return el("tr", {},
@@ -1036,7 +1041,7 @@ $$("[data-tick]").forEach((a) => a.addEventListener("click", (e) => {
     picks.set(j.url, a.dataset.tick === "all" || (a.dataset.tick === "min" && j.fit_score >= minScore()));
   loadChoose();
 }));
-const tickedUrls = () => chooseJobs.filter((j) => !j.redo_requested && ticked(j)).map((j) => j.url);
+const tickedUrls = () => chooseJobs.filter((j) => !writing(j) && ticked(j)).map((j) => j.url);
 $("#tailor-chosen").addEventListener("click", () => guarded(async () => {
   const urls = tickedUrls();
   if (!confirm("Write a tailored resume and cover letter for " + urls.length + " job(s)? " +
@@ -1277,7 +1282,8 @@ async function loadJobs() {
     if (isFlagged(j)) checks.unshift(flagBadge(j));
     if (j.human) checks.push(humanBadge(j.human));
     if (j.tailored && !j.duplicate_of && (j.screen || (!j.applied_at && j.has_description))) checks.push(screenBadge(j));
-    const statusText = j.redo_requested ? (j.tailored ? "Rewriting documents…" : "Writing documents…")
+    const statusText = writing(j) ? (j.tailored ? "Rewriting documents…" : "Writing documents…")
+      : j.redo_requested ? "Waiting to be rewritten (the last run stopped first)"
       : j.duplicate_of ? "Same role as the " + (j.duplicate_site || "other") + " listing"
       : j.applied_at ? "Applied" : j.apply_status === "manual" ? "Saved for later"
       : j.apply_status === "failed" ? "Failed: " + (j.apply_error || "") : j.apply_status || (j.tailored ?
@@ -1296,6 +1302,11 @@ async function loadJobs() {
     // Apply is the one main button; everything else is in one "More…" menu (Mark applied, Redo, Run again
     // and Reset used to sit side by side and were hard to tell apart)
     const more = [];  // [label, title, action]
+    if (j.redo_requested && !writing(j)) {
+      more.push(["Cancel the rewrite", "The last run stopped before writing this job's documents: drop it from the queue",
+        () => guarded(async () => { await post("/api/jobs/cancel-redo", { url: j.url }); loadJobs(); loadChoose(); },
+                      "Rewrite cancelled")]);
+    }
     if (j.tailored && !j.applied_at && !j.duplicate_of && !(busy && applyState.job && applyState.job.url === j.url)) {
       more.push(["I applied myself", "You applied to this one yourself (outside the app's browser): move it to Applied",
         () => confirm("Mark \"" + (j.title || "this job") + "\" as applied?") && guarded(async () => {
