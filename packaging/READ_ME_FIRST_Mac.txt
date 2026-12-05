@@ -4,11 +4,15 @@ Jobapplier for Mac
 1. Double-click the downloaded .zip to unzip it, then drag
    Jobapplier.app into your Applications folder.
 2. Double-click Jobapplier.app.
-3. The first time, macOS will say it can't verify the app (it isn't
-   signed with a paid Apple certificate). Click "Done", then open
-   System Settings > Privacy & Security, scroll down, and click
-   "Open Anyway" next to Jobapplier. Confirm with your password.
-   This only happens once.
+3. macOS will say Jobapplier can't be opened because Apple can't
+   check it for malicious software (it isn't signed with a paid Apple
+   certificate; the "needs to be updated" line is part of that
+   warning). Close the warning with "OK" or "Done", then either:
+   - right-click (or Control-click) Jobapplier.app, choose "Open",
+     and click "Open" again; or
+   - open System Settings > Privacy & Security, scroll down, click
+     "Open Anyway" next to Jobapplier, and confirm with your password.
+   This comes back each time you download a new version.
 4. Jobapplier opens in your web browser at http://localhost:8000.
    (It has no Dock icon; it runs quietly in the background.)
    It opens on the Guide tab: read it, then follow the Setup tab
@@ -24,5 +28,6 @@ clicks Submit. You check the form and press Submit yourself.
 (Setup can switch to Claude Code or Codex, which fill in the whole
 application by themselves; they also stop for you to submit.)
 
-To close it: press "Quit" at the top right of the Jobapplier page.
+To close it: close the Jobapplier tab, or press "Quit" at the top
+right of the Jobapplier page.
 Your data is stored in your home folder, in .applypilot
