@@ -1,3 +1,3 @@
 """Jobapplier — AI-powered end-to-end job application pipeline."""
 
-__version__ = "0.20.4"
+__version__ = "0.20.5"
