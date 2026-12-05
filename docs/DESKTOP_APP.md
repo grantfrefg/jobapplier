@@ -43,7 +43,7 @@ Friends can't open a private repo's Releases or Artifacts. Download the zips you
 
 The app isn't code-signed, so the first launch shows a warning. Each zip's `READ_ME_FIRST` explains the click-through:
 - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
-- **Mac:** "can't verify the app" → **System Settings → Privacy & Security → Open Anyway**.
+- **Mac:** "can't be opened because Apple cannot check it for malicious software" (older macOS adds "this software needs to be updated") → close it with **OK**/**Done**, then right-click the app → **Open**, or **System Settings → Privacy & Security → Open Anyway**. The warning returns after each new download.
 
 Removing the warnings needs a Windows code-signing certificate and an Apple Developer account (about $99/year), and the build would then need to sign and notarise the app.
 

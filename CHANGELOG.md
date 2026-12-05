@@ -8,6 +8,9 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Changed
+- The Mac read-me now matches the warning older macOS shows (an "OK" button and "needs to be updated"), adds the right-click → Open route, and says the warning returns after each new download. It also mentions that closing the tab quits the app.
+
 ## [0.20.5] - 2026-12-05
 
 ### Fixed
