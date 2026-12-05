@@ -684,8 +684,11 @@ const saveProfile = () => guarded(async () => {
       ? input.value.split(",").map((v) => v.trim()).filter(Boolean) : input.value.trim();
   }
   out.skills_confirmed = $("#skills-confirmed").checked;
-  await post("/api/profile", out); await refreshStatus();
-}, "Profile saved");
+  const r = await post("/api/profile", out); await refreshStatus();
+  const missing = r.contact_missing || [];
+  // Saved either way; say what's still needed rather than refusing (the skills step comes first)
+  toast(missing.length ? "Saved. Still needed in Your profile: your " + missing.join(", ") : "Profile saved");
+});
 $("#save-profile").addEventListener("click", saveProfile);
 $$(".save-profile").forEach((b) => b.addEventListener("click", saveProfile));
 

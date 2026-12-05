@@ -8,6 +8,12 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Fixed
+- **Setup's Industry and skills step couldn't be saved** before Your profile was filled in: Save refused the
+  profile without a name, email and phone, which are in the next step. It now saves, and says what's still needed
+  ("Still needed in Your profile: your name, email, phone"). The profile step and the checklist tick only once
+  those are filled in, and Apply asks for them first.
+
 ## [0.20.3] - 2026-12-01
 
 ### Fixed

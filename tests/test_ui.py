@@ -66,7 +66,14 @@ def test_settings_roundtrip_masks_secrets(client):
 def test_profile_resume_searches(client):
     template = client.get("/api/profile").json()
     assert template["exists"] is False and "personal" in template["profile"]
-    assert client.post("/api/profile", json={"personal": {"full_name": ""}}).status_code == 400
+    # Without name, email and phone it still saves (Setup's skills step saves before Your profile), says
+    # what's missing, doesn't count as done, and applying waits for them
+    partial = client.post("/api/profile", json={"personal": {"full_name": ""},
+                                                "skills_boundary": {"tools": ["Excel"]}})
+    assert partial.status_code == 200 and partial.json()["contact_missing"] == ["name", "email", "phone"]
+    assert client.get("/api/status").json()["checks"]["profile"] is False
+    refused = client.post("/api/apply", json={"url": "https://jobs.example/1"})
+    assert refused.status_code == 400 and "name, email, phone" in refused.json()["detail"]
     saved = client.post("/api/profile", json=PROFILE).json()
     assert saved["exists"] and saved["profile"]["personal"]["full_name"] == "Jane Quinn Doe"
     # Missing template keys are filled in for the form
