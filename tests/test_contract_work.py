@@ -24,6 +24,16 @@ def test_contract_searches_ask_for_contract_and_temp_listings(monkeypatch):
     assert "job_type" not in build_search_yaml("Sydney, NSW", ["Analyst"])
 
 
+def test_student_searches_take_part_time_internship_and_casual_listings(monkeypatch):
+    from applypilot.discovery import reed
+    calls = []
+    monkeypatch.setattr(jobspy, "_scrape_with_retry",
+                        lambda kwargs, max_retries=2: calls.append(kwargs.get("job_type")) or pd.DataFrame())
+    jobspy._scrape_types({"search_term": "Data Analyst"}, "student", 0)
+    assert calls == ["parttime", "internship", "temporary"]
+    assert reed.JOB_TYPES["student"] == [{"partTime": "true"}, {"temp": "true"}]
+
+
 def test_rate_questions_follow_the_profile():
     def rule(answer):
         return prompt._rate_rule({"availability": {"available_for_contract": answer}})

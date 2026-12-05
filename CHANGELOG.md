@@ -8,6 +8,11 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.8] - 2026-12-05
+
+### Added
+- A **Student: part time, casual or internship** job type in Job search. It searches LinkedIn, Indeed and Glassdoor for part-time, internship and temporary or casual listings together (Reed: part-time and temp). When the profile says Student visa, a new search starts with it, the step suggests it, and the "skip titles" example no longer suggests skipping interns and graduates.
+
 ## [0.20.7] - 2026-12-05
 
 ### Fixed
