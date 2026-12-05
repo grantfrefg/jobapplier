@@ -8,13 +8,13 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.5] - 2026-12-05
+
 ### Fixed
 - **A job with no title stopped tailoring** ("TypeError: 'NoneType' object is not subscriptable" in the log). Sites the
   AI reads (Jora, Hays...) could save a listing without a title; tailoring then crashed making the resume's file name,
   and again writing the error to the log, which ended the whole run. Such listings aren't saved any more, and jobs
   already saved without a title are tailored as "Untitled job" instead of stopping the run.
-
-## [0.20.5] - 2026-12-05
 
 ### Changed
 - **Jobs scoring 1–2 are hidden** on Find jobs (Choose jobs to tailor) and the Apply tab: overseas, citizens only, a
