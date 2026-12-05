@@ -955,6 +955,24 @@ async function pollPipeline() {
   if (chooseJobs.length) chooseCounts();
 }
 
+// ---------- jobs scoring 1-2 are hidden unless you ask ----------
+// Overseas, citizens only, a clearance you don't hold, another field: a 1 or 2 is almost never worth applying
+// to, and they crowded the lists. They're kept (a misread location can be checked) and a line shows how many.
+// A job you've tailored or applied to always shows.
+const LOW_SCORE = 2;
+const showLow = { choose: false, apply: false };
+const isLow = (j) => j.fit_score != null && j.fit_score <= LOW_SCORE && !j.tailored && !j.applied_at && !j.redo_requested;
+function lowNote(n, list, reload) {
+  if (!n) return "";
+  const shown = showLow[list];
+  return el("p", { class: "muted low-note" },
+    shown ? "Showing " + n + " job" + (n === 1 ? "" : "s") + " that scored 1–2. "
+          : n + " job" + (n === 1 ? "" : "s") + " hidden: scored 1–2 (for example overseas, citizens only or " +
+            "another field). ",
+    el("a", { href: "#", onclick: (e) => { e.preventDefault(); showLow[list] = !shown; reload(); } },
+       shown ? "Hide them" : "Show them"));
+}
+
 // ---------- choose jobs to tailor ----------
 const picks = new Map();  // url -> ticked, for jobs you ticked or unticked yourself
 let chooseJobs = [];
@@ -982,7 +1000,11 @@ function unscoredNote() {
 }
 async function loadChoose() {
   const view = $("#choose-view").value;
-  try { chooseJobs = await api("/api/jobs?view=" + view); } catch (e) { return toast(e.message, true); }
+  let found;
+  try { found = await api("/api/jobs?view=" + view); } catch (e) { return toast(e.message, true); }
+  const low = found.filter(isLow);
+  chooseJobs = showLow.choose ? found : found.filter((j) => !isLow(j));  // Tick all / Tailor only see these
+  $("#choose-low").replaceChildren(lowNote(low.length, "choose", loadChoose));
   $("#choose-jobs").replaceChildren(...chooseJobs.map((j) => {
     const box = el("input", { type: "checkbox", disabled: !!j.redo_requested,
       onchange: () => { picks.set(j.url, box.checked); chooseCounts(); } });
@@ -1001,7 +1023,7 @@ async function loadChoose() {
       el("td", { class: "muted" }, j.score_reason || "",
         j.score_keywords ? el("div", { style: "margin-top:4px" }, el("b", {}, "Matches: "), j.score_keywords) : ""));
   }));
-  $("#choose-empty").textContent = chooseJobs.length ? "" : view === "skipped" ? "No skipped jobs."
+  $("#choose-empty").textContent = chooseJobs.length || low.length ? "" : view === "skipped" ? "No skipped jobs."
     : unscoredNote() || "Nothing to choose from yet. Run the Discover, Get full ads and Score steps above first.";
   chooseCounts();
 }
@@ -1231,6 +1253,9 @@ async function loadJobs() {
   let jobs; try { jobs = await api("/api/jobs?view=" + query); } catch (e) { return toast(e.message, true); }
   const total = jobs.length;
   jobs = sortJobs(jobs.filter(kindMatches));
+  const low = jobs.filter(isLow);
+  if (!showLow.apply) jobs = jobs.filter((j) => !isLow(j));
+  $("#jobs-low").replaceChildren(lowNote(low.length, "apply", loadJobs));
   const busy = applyState && applyState.busy;
   $("#jobs").replaceChildren(...jobs.map((j) => {
     const link = j.link;
@@ -1314,7 +1339,7 @@ async function loadJobs() {
       el("td", {}, checks.length ? el("div", { class: "checks" }, ...checks) : el("span", { class: "muted" }, "–")),
       el("td", {}, el("div", { class: "job-actions" }, ...actions.filter((a) => a !== " "))));
   }));
-  $("#jobs-empty").textContent = jobs.length ? "" :
+  $("#jobs-empty").textContent = jobs.length || low.length ? "" :
     total ? "No " + $("#job-kind").selectedOptions[0].textContent.toLowerCase() + " jobs in this view (" + total +
       " of other types). Choose \"Any job type\" to see them."
     : $("#job-view").value === "ready" ? (status && status.stats && status.stats.total
