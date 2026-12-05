@@ -559,6 +559,13 @@ def codex_command(port: int, last_message: Path, model: str = "") -> list[str]:
         "-c", "approval_policy='never'",
         "-c", f"mcp_servers.playwright.command='{mcp_command}'",
         "-c", f"mcp_servers.playwright.args={mcp_args}",
+        # Codex waits about a second for an optional MCP server, then starts without its tools. The
+        # first start of the app's Node.js on a Mac (and the first npx download) takes longer, and
+        # Codex then sat with no way to drive Chrome. Required: it waits for the browser, or stops
+        # with an error rather than running blind.
+        "-c", "mcp_servers.playwright.required=true",
+        "-c", "mcp_servers.playwright.startup_timeout_sec=90",
+        "-c", "mcp_servers.playwright.tool_timeout_sec=120",  # a slow page load isn't a failed tool
         "--output-last-message", str(last_message),
     ]
     if model:
@@ -572,6 +579,9 @@ def _codex_event(event: dict) -> tuple[str | None, str | None]:
     kind = event.get("type", "")
     if kind == "item.completed" and item.get("type") == "agent_message":
         return item.get("text") or "", None
+    if kind == "item.completed" and item.get("type") == "mcp_tool_call" and item.get("status") == "failed":
+        err = item.get("error") if isinstance(item.get("error"), dict) else {}
+        return f"Browser tool {item.get('tool') or ''} failed: {err.get('message') or 'no details'}", None
     if kind == "item.started" and item.get("type") == "mcp_tool_call":
         tool = str(item.get("tool") or "tool").replace("browser_", "")
         args = item.get("arguments") if isinstance(item.get("arguments"), dict) else {}
@@ -610,6 +620,7 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
         proc.stdin.close()
 
         text_parts: list[str] = []
+        browser_calls = 0
         with open(worker_log, "a", encoding="utf-8") as lf:
             lf.write(f"\n{'=' * 60}\n[{datetime.now():%Y-%m-%d %H:%M:%S}] {job['title']} @ {job.get('site', '')}"
                      f" (Codex)\nURL: {job.get('application_url') or job['url']}\n{'=' * 60}\n")
@@ -628,6 +639,7 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
                     text_parts.append(text)
                     lf.write(text + "\n")
                 if action:
+                    browser_calls += 1
                     lf.write(f"  >> {action}\n")
                     ws = get_state(worker_id)
                     update_state(worker_id, actions=(ws.actions if ws else 0) + 1, last_action=action[:35])
@@ -643,6 +655,14 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
                       "(or run 'codex login')")
             update_state(worker_id, status="failed", last_action="Codex not signed in")
             return "failed:codex_not_signed_in", int((time.time() - start) * 1000)
+        if "RESULT:" not in output and not browser_calls:
+            # Codex ran but never touched the browser: its browser tools didn't start
+            last = next((ln for ln in reversed(output.splitlines()) if ln.strip()), "")
+            add_event(f"[W{worker_id}] Codex couldn't use the browser: {last[:120] or 'no details'}. "
+                      f"Check Setup → Set up browser control; details in {worker_log.name}")
+            update_state(worker_id, status="failed", last_action="Codex couldn't use the browser")
+            _outcome(output, job, worker_id, start, "codex")  # keeps the usual per-job log
+            return "failed:codex_couldnt_use_the_browser", int((time.time() - start) * 1000)
         return _outcome(output, job, worker_id, start, "codex")
     except FileNotFoundError:
         add_event(f"[W{worker_id}] Codex CLI not found")

@@ -8,6 +8,9 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Fixed
+- Codex sat on a blank Chrome tab and did nothing (seen on a Mac): Codex waits only about a second for its browser tools to start, then goes on without them. It now waits up to 90 seconds for them, or stops with an error. A run where Codex never touches the browser now fails as "Codex couldn't use the browser" with the reason, and failed browser actions are written to the log.
+
 ### Changed
 - The Mac read-me now matches the warning older macOS shows (an "OK" button and "needs to be updated"), adds the right-click → Open route, and says the warning returns after each new download. It also mentions that closing the tab quits the app.
 
