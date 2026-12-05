@@ -201,7 +201,9 @@ this job. If the resume has none, return an empty list: never make one up.
 
 EXPERIENCE ENTRIES: header "Job Title at Employer"; subtitle "Mon YYYY - Mon YYYY (or Present) | main tools"
 (the main tools used in that role, e.g. "Python, AWS" or "HubSpot, GA4, Meta Ads").
-EDUCATION: "Institution | Degree | graduation year" (the year only if the original resume shows it).
+EDUCATION: a list with one entry per qualification in the original resume, each "Institution | Degree |
+year" (the year only if the original resume shows it). Keep every one, including a degree still being
+studied: write its dates as the resume does (e.g. "2024 - Present" or "Expected 2026"). Never drop one.
 
 {look.length_rule(profile)}
 No photo, date of birth, marital status or "references available on request".
@@ -256,7 +258,7 @@ def _resume_shape(profile: dict) -> str:
         '"bullets":["bullet 1","bullet 2","bullet 3","bullet 4"]}],'
         '"projects":[{"header":"Project Name - Description","subtitle":"2022 | Main tools",'
         '"bullets":["bullet 1","bullet 2"]}],'
-        f'"education":"{school} | {education_level}"}}'
+        f'"education":["{school} | {education_level}"]}}'
     )
 
 
@@ -466,7 +468,7 @@ def assemble_resume_text(data: dict, profile: dict, job: dict | None = None) -> 
 
     # Education
     lines.append("EDUCATION")
-    lines.append(sanitize_text(str(data.get("education", ""))))
+    lines.extend(sanitize_text(e) for e in facts.education_lines(data.get("education")))
 
     return "\n".join(lines)
 
@@ -649,9 +651,13 @@ def check_facts(resume: dict, letter: str, resume_text: str, profile: dict, job:
     invented = new_numbers(resume_text, prose)
     if invented:
         errors.append(f"Numbers not in the resume: {', '.join(invented[:5])}. Use only the resume's numbers.")
-    education = str(fixed.get("education", ""))
-    if education and not source.covers(re.sub(r"[|,]", " ", education)):
+    education = facts.education_lines(fixed.get("education"))
+    if any(not source.covers(re.sub(r"[|,]", " ", e)) for e in education):
         errors.append("Education doesn't match the resume. Copy it exactly.")
+    left_out = facts.missing_institutions(resume_text, education)
+    if left_out:
+        errors.append(f"Education leaves out {', '.join(left_out)}, which the resume lists. Keep every "
+                      "qualification, including one still being studied.")
 
     return {"resume": fixed, "errors": errors,
             "letter_errors": _letter_errors(letter, source, resume_text, profile, job),

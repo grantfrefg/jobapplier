@@ -575,3 +575,58 @@ def header_problems(header: str, source: Source) -> list[str]:
         if not all(source.names_employer(n) for n in names):
             problems.append(f"employer '{employer.strip()}'")
     return problems
+
+
+# ── Education ────────────────────────────────────────────────────────────
+
+_EDU_HEADING = re.compile(r"^(education|qualifications|academic [a-z ]+|education (and|&) [a-z ]+)\s*:?$", re.I)
+_OTHER_HEADING = re.compile(
+    r"^(professional |career |work |employment |technical |core |key |relevant )?"
+    r"(summary|profile|objective|about me|experience|employment|work history|skills|competencies|expertise|"
+    r"projects|certifications|certificates|awards|achievements|publications|volunteering|interests|"
+    r"referees|references|languages|training|courses)( and [a-z ]+)?\s*:?$", re.I)
+_INSTITUTION = re.compile(r"[^|,;•–—()]*\b(?:university|college|institute|tafe|polytechnic)\b[^|,;•–—()]*", re.I)
+
+
+def education_lines(value) -> list[str]:
+    """The tailored resume's education as one line per qualification. The AI returns a list (one
+    entry each); older results and some replies give one string, or entries as objects."""
+    if isinstance(value, dict):
+        value = [value]
+    if isinstance(value, list):
+        lines = [" | ".join(str(v) for v in e.values() if v) if isinstance(e, dict) else str(e) for e in value]
+    else:
+        lines = str(value or "").splitlines()
+    return [line.strip() for line in lines if line.strip()]
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+def resume_institutions(resume_text: str) -> list[str]:
+    """Universities, colleges and TAFEs named in the resume's education section, so a tailored
+    resume can't quietly drop one (most often the degree still being studied)."""
+    found: list[str] = []
+    inside = False
+    for raw in unspace(resume_text or "").splitlines():
+        line = raw.strip().strip("•*-– ").strip()
+        if not line:
+            continue
+        if _EDU_HEADING.match(line):
+            inside = True
+            continue
+        if inside and _OTHER_HEADING.match(line):
+            inside = False
+        if inside:
+            for m in _INSTITUTION.finditer(line):
+                name = " ".join(m.group(0).split())
+                if name and _plain(name) not in {_plain(f) for f in found}:
+                    found.append(name)
+    return found
+
+
+def missing_institutions(resume_text: str, education: list[str]) -> list[str]:
+    """Institutions in the resume's education section that the tailored education leaves out."""
+    have = _plain(" ".join(education))
+    return [name for name in resume_institutions(resume_text) if _plain(name) not in have]

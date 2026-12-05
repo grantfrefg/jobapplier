@@ -295,7 +295,8 @@ def validate_json_fields(data: dict, profile: dict, mode: str = "normal", origin
     # Education: preserved school must be present (always enforced)
     preserved_school = resume_facts.get("preserved_school", "")
     if preserved_school:
-        edu = str(data.get("education", ""))
+        edu = " ".join(str(e) for e in data["education"]) if isinstance(data.get("education"), list) \
+            else str(data.get("education", ""))
         if preserved_school.lower() not in edu.lower():
             errors.append(f"Education '{preserved_school}' missing")
 

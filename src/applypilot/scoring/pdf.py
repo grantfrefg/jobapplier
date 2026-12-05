@@ -234,7 +234,8 @@ def build_html(resume: dict, fit: int = 0, layout: str | None = None, accent: st
     section("Experience", _entries_html(sections.get("EXPERIENCE", "")))
     section("Projects", _entries_html(sections.get("PROJECTS", ""), job=False))
     edu = sections.get("EDUCATION", "").strip()
-    section("Education", f'<div class="edu">{_esc(edu)}</div>' if edu else "")
+    section("Education", "".join(f'<div class="edu">{_esc(line.strip())}</div>'
+                                 for line in edu.splitlines() if line.strip()))
 
     contact = resume["contact"]
     contact_html = " &nbsp;|&nbsp; ".join(_linkify(p.strip()) for p in contact.split("|")) if contact else ""
