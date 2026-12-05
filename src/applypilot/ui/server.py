@@ -1173,6 +1173,15 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         skip_tailoring(get_connection(), urls, skip=body.get("skip", True) is not False)
         return {"ok": True, "count": len(urls)}
 
+    @app.post("/api/jobs/cancel-redo")
+    def cancel_redo_jobs(body: dict) -> dict:
+        """Drop pending rewrites: one job's (url) or every job's (no url). Refused while a run is writing them."""
+        from applypilot.database import cancel_redo
+        if task.running:
+            raise HTTPException(409, "A run is still going: press Stop first")
+        url = str(body.get("url") or "").strip()
+        return {"cancelled": cancel_redo(get_connection(), [url] if url else None)}
+
     def _generated_text_path(url: str, kind: str) -> Path:
         if kind not in ("resume", "cover"):
             raise HTTPException(400, "kind must be resume or cover")

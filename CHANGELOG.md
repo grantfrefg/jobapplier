@@ -15,6 +15,10 @@ Entries up to 0.3.0 are from the original ApplyPilot.
   AI reads (Jora, Hays...) could save a listing without a title; tailoring then crashed making the resume's file name,
   and again writing the error to the log, which ended the whole run. Such listings aren't saved any more, and jobs
   already saved without a title are tailored as "Untitled job" instead of stopping the run.
+- **Jobs left "Being tailored" after a run stopped couldn't be clicked.** A job marked for (re)writing was locked
+  until a run finished it, so one the run kept failing on couldn't be skipped. It's now locked only while a run is
+  going; otherwise it says it's waiting and can be ticked, skipped (which drops the rewrite), or cancelled with
+  **More… → Cancel the rewrite**.
 
 ### Changed
 - **Jobs scoring 1–2 are hidden** on Find jobs (Choose jobs to tailor) and the Apply tab: overseas, citizens only, a
