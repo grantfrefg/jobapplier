@@ -296,3 +296,27 @@ def test_explain_failure_wording():
         "it won't be tried again unless you press Try again on the Apply tab (All jobs).")
     assert tailor.explain_failure("failed_judge", "x", 1, kept_old=True) == (
         "The fact-check rejected every draft: x. The job keeps its previous resume and cover letter.")
+
+
+def test_a_job_with_no_title_is_tailored_not_a_crash(tailoring_db, use):
+    """An AI-read listing with no title stopped a whole Redo with "'NoneType' object is not subscriptable"
+    (first the resume's file name, then the error log, read the missing title)."""
+    conn, add = tailoring_db
+    add("https://ex.com/untitled", None, "Sydney Health", 9)
+    add("https://ex.com/next", "BI Analyst", "Other Co", 9)
+    use(FakeLLM(combined=[combined(), combined()]))
+    result = tailor.run_tailoring(min_score=7)
+    assert result["approved"] == 2  # both done: the untitled one didn't stop the run
+    path = conn.execute("SELECT tailored_resume_path FROM jobs WHERE url = 'https://ex.com/untitled'").fetchone()[0]
+    assert path.endswith("Sydney_Health_Untitled_job.txt")
+
+
+def test_smart_extract_skips_jobs_without_a_title(tmp_path, monkeypatch):
+    from applypilot.discovery import smartextract as se
+    conn = database.init_db(tmp_path / "jobs.db")
+    new, _ = se._store_jobs_filtered(conn, [{"url": "https://jobs.example/1", "title": ""},
+                                            {"url": "https://jobs.example/2", "title": "Data Analyst"}],
+                                     "Jora", "json_ld", [], [])
+    assert new == 1
+    assert [r[0] for r in conn.execute("SELECT title FROM jobs")] == ["Data Analyst"]
+    database.close_connection(tmp_path / "jobs.db")

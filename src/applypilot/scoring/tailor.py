@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from applypilot import stories
 from applypilot.budget import BudgetExhausted
 from applypilot.config import RESUME_PATH, TAILORED_DIR, load_profile
-from applypilot.database import finish_redo, get_connection, get_jobs_by_stage, mark_duplicates
+from applypilot.database import job_title as title_of, finish_redo, get_connection, get_jobs_by_stage, mark_duplicates
 from applypilot.llm import get_client
 from applypilot.scoring import facts, look, voice
 from applypilot import market
@@ -874,7 +874,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             total_requests += report["requests"]
 
             # Build safe filename prefix
-            safe_title = re.sub(r"[^\w\s-]", "", job["title"])[:50].strip().replace(" ", "_")
+            safe_title = re.sub(r"[^\w\s-]", "", title_of(job))[:50].strip().replace(" ", "_")
             safe_site = re.sub(r"[^\w\s-]", "", job.get("company") or job["site"])[:20].strip().replace(" ", "_")
             prefix = f"{safe_site}_{safe_title}"
 
@@ -938,7 +938,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
                 "url": job["url"],
                 "path": str(txt_path),
                 "pdf_path": pdf_path,
-                "title": job["title"],
+                "title": title_of(job),
                 "site": job["site"],
                 "status": report["status"],
                 "ats": report.get("ats"),
@@ -954,11 +954,11 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             break
         except Exception as e:
             result = {
-                "url": job["url"], "title": job["title"], "site": job["site"],
+                "url": job["url"], "title": title_of(job), "site": job["site"],
                 "status": "error", "attempts": 0, "path": None, "pdf_path": None,
                 "reason": str(e)[:300],
             }
-            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), job["title"][:40], e)
+            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), title_of(job)[:40], e)
 
         results.append(result)
         stats[result.get("status", "error")] = stats.get(result.get("status", "error"), 0) + 1
@@ -972,7 +972,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             result.get("attempts", "?"),
             result.get("requests", "?"),
             rate * 60,
-            result["title"][:40],
+            (result.get("title") or "Untitled job")[:40],
         )
         if result["status"] == "flagged":
             log.info("    Kept, with a critical note: %s", result["flag"])

@@ -64,6 +64,12 @@ def close_connection(db_path: Path | str | None = None) -> None:
             conn.close()
 
 
+def job_title(job: dict) -> str:
+    """A job's title for logs and file names: an AI-read listing can lack one (a job with no title stopped a
+    whole tailoring run with "'NoneType' object is not subscriptable")."""
+    return str(job.get("title") or "").strip() or "Untitled job"
+
+
 def init_db(db_path: Path | str | None = None) -> sqlite3.Connection:
     """Create the full jobs table with all columns from every pipeline stage.
 

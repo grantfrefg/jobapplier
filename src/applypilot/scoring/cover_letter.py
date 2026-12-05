@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from applypilot.budget import BudgetExhausted
 from applypilot.config import COVER_LETTER_DIR, RESUME_PATH, load_profile
-from applypilot.database import get_connection, mark_duplicates
+from applypilot.database import job_title, get_connection, mark_duplicates
 from applypilot.llm import get_client
 from applypilot.scoring import voice
 from applypilot import market
@@ -344,7 +344,7 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
                                           validation_mode=validation_mode)
 
             # Build safe filename prefix
-            safe_title = re.sub(r"[^\w\s-]", "", job["title"])[:50].strip().replace(" ", "_")
+            safe_title = re.sub(r"[^\w\s-]", "", job_title(job))[:50].strip().replace(" ", "_")
             safe_site = re.sub(r"[^\w\s-]", "", job["site"])[:20].strip().replace(" ", "_")
             prefix = f"{safe_site}_{safe_title}"
 
@@ -363,7 +363,7 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
                 "url": job["url"],
                 "path": str(cl_path),
                 "pdf_path": pdf_path,
-                "title": job["title"],
+                "title": job_title(job),
                 "site": job["site"],
             }
             results.append(result)
@@ -372,19 +372,19 @@ def run_cover_letters(min_score: int = 7, limit: int = 20,
             rate = completed / elapsed if elapsed > 0 else 0
             log.info(
                 "%d/%d [OK] | %.1f jobs/min | %s",
-                completed, len(jobs), rate * 60, result["title"][:40],
+                completed, len(jobs), rate * 60, (result.get("title") or "Untitled job")[:40],
             )
         except BudgetExhausted as e:
             log.warning("%s Stopping: %d jobs left for the next run.", e, len(jobs) - completed + 1)
             break
         except Exception as e:
             result = {
-                "url": job["url"], "title": job["title"], "site": job["site"],
+                "url": job["url"], "title": job_title(job), "site": job["site"],
                 "path": None, "pdf_path": None, "error": str(e),
             }
             error_count += 1
             results.append(result)
-            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), job["title"][:40], e)
+            log.error("%d/%d [ERROR] %s -- %s", completed, len(jobs), job_title(job)[:40], e)
 
     # Persist to DB: increment attempt counter for ALL, save path only for successes
     now = datetime.now(timezone.utc).isoformat()

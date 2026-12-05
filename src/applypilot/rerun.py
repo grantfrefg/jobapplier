@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from applypilot import config
+from applypilot.database import job_title
 
 log = logging.getLogger(__name__)
 
@@ -163,7 +164,7 @@ def _cover(conn, jobs: list[dict], validation: str) -> None:
                                        validation_mode=validation, stats=stats)
         if not letter:
             log.info("%d/%d [KEPT OLD] %s: every new letter claimed something your resume doesn't",
-                     n, len(jobs), job["title"][:40])
+                     n, len(jobs), job_title(job)[:40])
             continue
         path = Path(job["cover_letter_path"]) if job.get("cover_letter_path") else \
             config.COVER_LETTER_DIR / f"{_prefix(job)}_CL.txt"
@@ -172,7 +173,7 @@ def _cover(conn, jobs: list[dict], validation: str) -> None:
         conn.execute("UPDATE jobs SET cover_letter_path = ?, cover_letter_at = ? WHERE url = ?",
                      (str(path), datetime.now(timezone.utc).isoformat(), job["url"]))
         conn.commit()
-        log.info("%d/%d [WRITTEN] requests=%d | %s", n, len(jobs), stats["requests"], job["title"][:40])
+        log.info("%d/%d [WRITTEN] requests=%d | %s", n, len(jobs), stats["requests"], job_title(job)[:40])
 
 
 def _review(conn, jobs: list[dict], validation: str) -> None:
@@ -188,7 +189,7 @@ def _review(conn, jobs: list[dict], validation: str) -> None:
         try:
             resume = Path(job["tailored_resume_path"]).read_text(encoding="utf-8")
         except OSError:
-            log.info("%d/%d [SKIPPED] %s: its resume file is missing", n, len(jobs), job["title"][:40])
+            log.info("%d/%d [SKIPPED] %s: its resume file is missing", n, len(jobs), job_title(job)[:40])
             continue
         letter = ""
         if job.get("cover_letter_path"):
@@ -201,11 +202,11 @@ def _review(conn, jobs: list[dict], validation: str) -> None:
         if verdict["passed"]:
             conn.execute("UPDATE jobs SET tailor_status = 'approved', tailor_issues = NULL WHERE url = ?",
                          (job["url"],))
-            log.info("%d/%d [PASSED] %s", n, len(jobs), job["title"][:40])
+            log.info("%d/%d [PASSED] %s", n, len(jobs), job_title(job)[:40])
         else:
             conn.execute("UPDATE jobs SET tailor_status = 'review_failed', tailor_issues = ? WHERE url = ?",
                          (verdict["issues"][:500], job["url"]))
-            log.info("%d/%d [FLAGGED] %s", n, len(jobs), job["title"][:40])
+            log.info("%d/%d [FLAGGED] %s", n, len(jobs), job_title(job)[:40])
             log.info("    The fact-check found: %s. The documents are kept: read them, then Redo the job or "
                      "apply as they are.", verdict["issues"][:300])
         conn.commit()
@@ -238,7 +239,7 @@ def _ats(conn, jobs: list[dict], validation: str) -> None:
                          (report["score"], json.dumps(report), job["url"]))
         conn.commit()
         row = conn.execute("SELECT ats_score FROM jobs WHERE url = ?", (job["url"],)).fetchone()
-        log.info("ATS %s  %s", row[0] if row and row[0] is not None else "–", job["title"][:50])
+        log.info("ATS %s  %s", row[0] if row and row[0] is not None else "–", job_title(job)[:50])
 
 
 def _screen(conn, jobs: list[dict], validation: str) -> None:
