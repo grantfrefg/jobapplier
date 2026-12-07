@@ -1,0 +1,25 @@
+{
+  "files": {
+    ".claude/agents/drafter.md": "996c8649d3e3ef37276ff333fb8acf1d5169f96976981d92681c142afe6d82f6",
+    ".claude/agents/reviewer.md": "99c475b199d337cb493fabf31dff7f3bf972666a456074b1ccfbaf89a618afd0",
+    ".claude/agents/reviser.md": "b818020f192861b8624b18b703e40bab920bc22309edc40ad9f57a78959048fc",
+    ".claude/agents/validator.md": "cd3188b866a7adc063de3d20d529dae89631182a083c8b8326c32b3e951e1289",
+    ".claude/skills/gpt-review/SKILL.md": "402dba5c0bcd973f542fa0cd22cb1fc1aa9e029c3b68aa27259585fadb9d3f74",
+    ".claude/skills/orchestrate/SKILL.md": "3a4fc34fd8d15ed6edc33d11af4bb472ee2bb08fa84731342b985a60afeda19d",
+    "orchestration/README.md": "46762f63c44886536ec3fac1c8b1169652cbfd21e4fc5b7913097b863f59ba76",
+    "orchestration/RULES.md": "1be2077fc65ef53da6aacae9981fdf33d27a5b94bb87a28969286047910bb61c",
+    "orchestration/VERSION": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03",
+    "orchestration/bin/_config.py": "af40425b517a2279ba8d07db773e17fc53821fc91461c56d4f10d60a4500aee5",
+    "orchestration/bin/codex_exec.py": "c5eaecf516ce300bf837348e9d4e2254f044ef0440792dcbf6b186518e6fc0b1",
+    "orchestration/bin/setup_codex.sh": "b60f5f44f451726926d3f49ddb0b711620d03c9da9e4bfec23d52fe5bee48e5b",
+    "orchestration/bin/wf.py": "061a3c6bde517787030c0300cbc710f893612aaa1cde2a3278043e08b86d2332",
+    "orchestration/claude-settings.recommended.json": "15b700826f2da414008748fbb726be97893f39cfb193ae40d0992410a47f0566",
+    "orchestration/config.json": "48a4b6971916156e7688bef88c5a77acc8d8c42380f9d5bf3509edf453440b20",
+    "orchestration/prompts/review.md": "6eb99e1ab28558fdad17c96ded7fb940483cc0cf11c50228b3019157144f85c4",
+    "orchestration/schemas/review.schema.json": "5da79a3c39d9c7ebf762c683a4c5e3da4285e5a686e8ecd76d8cfe0307c37d80",
+    "orchestration/tests/fake_codex.py": "cce88c2e9ee2e5b86239cf12ce56b6b4f912173700b134f170c69f0b1eeea978",
+    "orchestration/tests/test_orchestration.py": "4b43e04c86d9f9298e8aad4e41906ffb3ba6281b2b3768ef1a0d0719ad75d423",
+    "workflows/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "version": "1.0.0"
+}
