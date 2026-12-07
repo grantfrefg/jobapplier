@@ -88,6 +88,25 @@ class CodexExecTests(unittest.TestCase):
         code, out = self.review("apikey")
         self.assertEqual((code, out["kind"]), (16, "policy"))
 
+    def test_unrecognised_login_status_refused(self):
+        code, out = self.review("unknown_login")
+        self.assertEqual((code, out["kind"]), (16, "policy"))
+        self.assertEqual(self.calls(), [])
+
+    def test_placeholders_in_brief_not_expanded(self):
+        brief = self.tmp / "brief.md"
+        brief.write_text("Check {{ARTIFACT}} carefully")
+        code, out = self.review("ok", "--brief", str(brief))
+        self.assertEqual(code, 0, out)
+        prompt = (self.out / "prompts" / "review-round-1.md").read_text()
+        self.assertIn("Check {{ARTIFACT}} carefully", prompt)
+        self.assertEqual(prompt.count("X is true."), 1)
+
+    def test_binary_artifact_is_usage_error(self):
+        self.artifact.write_bytes(b"\xff\xfe\x00bad")
+        code, out = self.review("ok")
+        self.assertEqual((code, out["kind"]), (2, "usage"))
+
     def test_expired_token_mid_run_not_retried(self):
         code, out = self.review("auth_expired")
         self.assertEqual((code, out["kind"]), (11, "auth"))
@@ -170,6 +189,33 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual((code, s["status"]), (0, "done"))
         log = (self.tmp / "t1" / "log.md").read_text()
         self.assertIn("human approved at before_finalize", log)
+
+    def test_approval_gate_cannot_be_bypassed(self):
+        self.wf("init", "g", "--title", "T")
+        self.wf("advance", "g", "--phase", "brief", "--status", "awaiting_approval",
+                "--checkpoint", "after_brief")
+        for args in (["--phase", "brief", "--status", "in_progress"], ["--phase", "draft"], []):
+            code, s = self.wf("advance", "g", *args)
+            self.assertEqual(code, 3, args)
+        code, s = self.wf("status", "g")
+        self.assertEqual((s["status"], s["pending_checkpoint"]), ("awaiting_approval", "after_brief"))
+
+    def test_changes_requested_blocks_until_addressed(self):
+        self.wf("init", "c", "--title", "T")
+        self.wf("advance", "c", "--phase", "draft", "--artifact-version", "1")
+        self.wf("advance", "c", "--phase", "validate")
+        self.wf("advance", "c", "--phase", "finalize", "--status", "awaiting_approval",
+                "--checkpoint", "before_finalize")
+        code, s = self.wf("approve", "c", "--decision", "changes_requested", "--note", "fix intro")
+        self.assertEqual(s["status"], "changes_requested")
+        self.assertEqual(self.wf("advance", "c", "--phase", "done")[0], 3)
+        self.assertEqual(self.wf("advance", "c", "--phase", "finalize", "--status", "in_progress")[0], 3)
+        code, s = self.wf("advance", "c", "--phase", "revise", "--artifact-version", "2")
+        self.assertEqual((code, s["status"], s["pending_checkpoint"]), (0, "in_progress", None))
+
+    def test_done_status_only_with_done_phase(self):
+        self.wf("init", "d", "--title", "T")
+        self.assertEqual(self.wf("advance", "d", "--phase", "draft", "--status", "done")[0], 3)
 
     def test_blocked_and_resume(self):
         self.wf("init", "t2", "--title", "T")

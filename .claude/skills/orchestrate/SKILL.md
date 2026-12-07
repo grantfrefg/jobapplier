@@ -81,7 +81,10 @@ interruption never loses more than one phase.
    (versions, rounds, accepted/rejected counts, validation result, where to read it),
    and stop. After they approve: `wf.py approve <id> [--note]` then
    `wf.py advance <id> --phase done`. If they request changes:
-   `wf.py approve <id> --decision changes_requested --note "..."`, then revise.
+   `wf.py approve <id> --decision changes_requested --note "..."`; the status becomes
+   `changes_requested`, and `wf.py` refuses other moves until you either
+   `wf.py advance <id> --phase revise` (when allowed) or make the changes and ask again
+   with `--status awaiting_approval --checkpoint before_finalize`.
 
 ## Human checkpoints
 

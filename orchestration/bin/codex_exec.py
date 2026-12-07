@@ -62,8 +62,8 @@ AUTH_RE = re.compile(
     r"token (has )?expired|refresh token|invalid[_ ]grant|authentication (failed|required)",
     re.I)
 RATE_RE = re.compile(
-    r"\b429\b|rate[ _-]?limit|usage limit|too many requests|quota|"
-    r"limit (reached|exceeded)|try again (in|at|later)", re.I)
+    r"\b429\b|rate[ _-]?limit|usage limit|too many requests|quota (reached|exceeded)|"
+    r"exceeded .{0,30}quota|limit (reached|exceeded)|try again (in|at|later)", re.I)
 
 
 class CodexFailure(Exception):
@@ -110,6 +110,13 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def read_text(path: Path) -> str:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError) as e:
+        raise CodexFailure("usage", f"cannot read {path} as UTF-8 text: {e}")
+
+
 def tail(text: str, n: int = 1500) -> str:
     return text[-n:] if text else ""
 
@@ -127,12 +134,21 @@ def check_auth(binary: str, cfg: dict) -> dict:
     out = (p.stdout + "\n" + p.stderr).strip()
     if p.returncode != 0 or re.search(r"not logged in", out, re.I):
         raise CodexFailure("auth", "Codex is not signed in", tail(out, 300))
-    if re.search(r"api[ _-]?key", out, re.I) and not cfg.get("allow_api_key_auth", False):
+    if re.search(r"api[ _-]?key", out, re.I):
+        mode = "api_key"
+    elif re.search(r"chatgpt", out, re.I):
+        mode = "chatgpt"
+    else:
+        mode = "unknown"
+    if mode != "chatgpt" and not cfg.get("allow_api_key_auth", False):
+        # Fail closed: anything not clearly a ChatGPT sign-in could be separately billed.
         raise CodexFailure("policy",
-                           "Codex is signed in with an API key (separately billed). "
-                           "Run `codex logout` then `codex login` with ChatGPT, or set "
-                           "codex.allow_api_key_auth=true if you really want API billing.")
-    mode = "chatgpt" if re.search(r"chatgpt", out, re.I) else "unknown"
+                           ("Codex is signed in with an API key (separately billed). "
+                            if mode == "api_key" else
+                            "Cannot confirm Codex is signed in with ChatGPT (unrecognised `codex login status` output). ")
+                           + "Run `codex logout` then `codex login` with ChatGPT, or set "
+                           "codex.allow_api_key_auth=true if you really want API billing.",
+                           tail(out, 300))
     return {"signed_in": True, "mode": mode, "status_text": out.splitlines()[0] if out else ""}
 
 
@@ -152,7 +168,9 @@ def classify(returncode: int, stderr: str, events: list[dict]) -> tuple[str, str
         if "error" in t or "failed" in t:
             err = ev.get("error") if isinstance(ev.get("error"), dict) else {}
             msgs.append(str(err.get("message") or ev.get("message") or ev))
-    blob = "\n".join(msgs) + "\n" + stderr
+    # Prefer the structured error events; stderr is only a fallback, so unrelated
+    # chatter (e.g. a log line mentioning a quota) is not mistaken for a failure cause.
+    blob = "\n".join(msgs) if msgs else stderr
     if AUTH_RE.search(blob):
         return "auth", tail(blob, 600)
     if RATE_RE.search(blob):
@@ -242,6 +260,10 @@ def validate_review(text: str, schema: dict) -> dict:
             for k in sch.get("required", []):
                 if k not in obj:
                     raise CodexFailure("invalid_output", f"{where}: missing '{k}'")
+            if sch.get("additionalProperties") is False:
+                extra = sorted(set(obj) - set(sch.get("properties", {})))
+                if extra:
+                    raise CodexFailure("invalid_output", f"{where}: unexpected {extra}")
             for k, sub in sch.get("properties", {}).items():
                 if k in obj:
                     check(obj[k], sub, f"{where}.{k}")
@@ -250,6 +272,10 @@ def validate_review(text: str, schema: dict) -> dict:
                 raise CodexFailure("invalid_output", f"{where}: expected array")
             for i, item in enumerate(obj):
                 check(item, sch.get("items", {}), f"{where}[{i}]")
+        elif sch.get("type") in ("number", "integer", "boolean"):
+            ok = {"number": (int, float), "integer": (int,), "boolean": (bool,)}[sch["type"]]
+            if not isinstance(obj, ok) or (sch["type"] != "boolean" and isinstance(obj, bool)):
+                raise CodexFailure("invalid_output", f"{where}: expected {sch['type']}")
         elif sch.get("type") == "string":
             if not isinstance(obj, str):
                 raise CodexFailure("invalid_output", f"{where}: expected string")
@@ -291,8 +317,6 @@ def execute(cfg: dict, prompt: str, *, model, effort, sandbox, timeout, schema_p
                 if f.kind not in used or used[f.kind] >= int(retries.get(f.kind, 0)):
                     f.attempts = attempts  # type: ignore[attr-defined]
                     raise
-                if f.kind == "auth":
-                    raise
                 if f.kind == "rate_limit":
                     wait = backoff[min(used[f.kind], len(backoff) - 1)]
                     print(f"[codex_exec] rate limited; waiting {wait}s before retry", file=sys.stderr)
@@ -302,9 +326,8 @@ def execute(cfg: dict, prompt: str, *, model, effort, sandbox, timeout, schema_p
 
 # ----------------------------------------------------------- subcommands
 def render(template: str, values: dict) -> str:
-    for k, v in values.items():
-        template = template.replace("{{" + k + "}}", v)
-    return template
+    # One pass, so a value that itself contains "{{NAME}}" is never expanded again.
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), template)
 
 
 def prior_section(path: Path | None) -> str:
@@ -314,7 +337,7 @@ def prior_section(path: Path | None) -> str:
             "Below are the findings from the previous round and how the author responded "
             "to each. Verify independently whether accepted findings were actually fixed. "
             "You may re-raise a rejected finding only if you have a strong, specific reason, "
-            "and say why the author's rationale is wrong.\n\n" + path.read_text())
+            "and say why the author's rationale is wrong.\n\n" + read_text(path))
 
 
 def cmd_check(args, cfg) -> dict:
@@ -330,10 +353,10 @@ def cmd_review(args, cfg) -> dict:
         raise CodexFailure("usage", f"artifact not found: {artifact}")
     out_dir = Path(args.out_dir)
     rnd = args.round
-    brief = Path(args.brief).read_text() if args.brief else "(No brief supplied. Judge the artifact on accuracy, clarity and internal consistency.)"
+    brief = read_text(Path(args.brief)) if args.brief else "(No brief supplied. Judge the artifact on accuracy, clarity and internal consistency.)"
     prompt = render(REVIEW_PROMPT.read_text(), {
         "ROUND": str(rnd), "BRIEF": brief.strip(), "ARTIFACT_NAME": artifact.name,
-        "ARTIFACT": artifact.read_text(), "PRIOR": prior_section(Path(args.prior) if args.prior else None),
+        "ARTIFACT": read_text(artifact), "PRIOR": prior_section(Path(args.prior) if args.prior else None),
     })
     prompt_path = out_dir / "prompts" / f"review-round-{rnd}.md"
     review_path = out_dir / "reviews" / f"round-{rnd}.codex.json"
@@ -368,7 +391,7 @@ def cmd_review(args, cfg) -> dict:
 
 
 def cmd_run(args, cfg) -> dict:
-    prompt = Path(args.prompt_file).read_text()
+    prompt = read_text(Path(args.prompt_file))
     sandbox = args.sandbox or cfg.get("sandbox", "read-only")
     schema = Path(args.schema) if args.schema else None
     validator = None

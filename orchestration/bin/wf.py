@@ -14,7 +14,7 @@ pick up where the last one stopped.
   wf.py log <id> "message"
 
 Phases:   brief -> draft -> review -> decide -> revise -> (review ...) -> validate -> finalize -> done
-Statuses: in_progress | awaiting_approval | blocked | escalated | done
+Statuses: in_progress | awaiting_approval | changes_requested | blocked | escalated | done
 
 Exit codes: 0 ok | 2 usage | 3 refused (illegal transition or round cap)
 """
@@ -31,7 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = Path(os.environ.get("WF_ROOT", REPO_ROOT / "workflows"))
 
 PHASES = ["brief", "draft", "review", "decide", "revise", "validate", "finalize", "done"]
-STATUSES = ["in_progress", "awaiting_approval", "blocked", "escalated", "done"]
+STATUSES = ["in_progress", "awaiting_approval", "changes_requested", "blocked", "escalated", "done"]
 NEXT = {
     "brief": {"draft"},
     "draft": {"review", "validate"},
@@ -92,6 +92,11 @@ def next_action(s: dict) -> str:
     if s["status"] == "awaiting_approval":
         return (f"WAIT for human approval at checkpoint '{s.get('pending_checkpoint')}'. "
                 "Show the human what to review, then record it with `wf.py approve`.")
+    if s["status"] == "changes_requested":
+        return (f"The human requested changes at checkpoint '{s.get('pending_checkpoint')}'. Make them "
+                f"(go to `revise` if allowed, otherwise redo this phase), then ask again with "
+                f"`wf.py advance {s['id']} --phase {s['phase']} --status awaiting_approval "
+                f"--checkpoint {s.get('pending_checkpoint')}`.")
     if s["status"] == "blocked":
         return (f"BLOCKED ({s.get('blocked_reason')}). Fix the cause (see log.md), then "
                 f"`wf.py advance {s['id']} --phase {s['phase']} --status in_progress` and redo this phase.")
@@ -142,9 +147,18 @@ def cmd_advance(a) -> dict:
     status = a.status or ("done" if phase == "done" else "in_progress")
     if phase not in PHASES or status not in STATUSES:
         raise SystemExit("invalid phase or status")
-    if s["status"] == "awaiting_approval" and phase != s["phase"]:
+    if s["status"] == "awaiting_approval":
+        # Any advance, even within the same phase, would clear the gate without the human.
         raise Refused(f"checkpoint '{s['pending_checkpoint']}' is awaiting human approval; "
                       "record it with `wf.py approve` first")
+    if s["status"] == "changes_requested":
+        reask = phase == s["phase"] and status == "awaiting_approval"
+        if not (reask or (phase == "revise" and status == "in_progress")):
+            raise Refused(f"the human requested changes at '{s['pending_checkpoint']}'; move to "
+                          "`revise` (if allowed) or make the changes and re-request approval "
+                          "with --status awaiting_approval")
+    if (status == "done") != (phase == "done"):
+        raise Refused("status 'done' goes with phase 'done' only")
     if phase != s["phase"] and phase not in NEXT[s["phase"]]:
         raise Refused(f"cannot go from {s['phase']} to {phase} (allowed: {sorted(NEXT[s['phase']])})")
     maxr = int(s["config"]["workflow"].get("max_review_rounds", 2))
@@ -161,6 +175,8 @@ def cmd_advance(a) -> dict:
         s["blocked_reason"] = a.blocked_reason or "unspecified"
     elif status != "awaiting_approval":
         s["blocked_reason"] = None
+    if status == "in_progress":
+        s["pending_checkpoint"] = None
     if a.artifact_version is not None:
         s["artifact_version"] = a.artifact_version
     entry = {"at": now(), "from": [s["phase"], s["status"]], "to": [phase, status],
@@ -182,7 +198,10 @@ def cmd_approve(a) -> dict:
         raise Refused("no checkpoint is awaiting approval")
     rec = {"at": now(), "checkpoint": s["pending_checkpoint"], "decision": a.decision, "note": a.note}
     s["approvals"].append(rec)
-    s["status"], s["pending_checkpoint"] = "in_progress", None
+    if a.decision == "approved":
+        s["status"], s["pending_checkpoint"] = "in_progress", None
+    else:  # keep the checkpoint name so the follow-up request is tied to it
+        s["status"] = "changes_requested"
     s["history"].append({"at": rec["at"], "approval": rec})
     save(a.id, s, f"human {a.decision} at {rec['checkpoint']}" + (f": {a.note}" if a.note else ""))
     return s
@@ -219,7 +238,12 @@ def main(argv=None) -> int:
         elif a.cmd == "status":
             out = summary(load(a.id))
         elif a.cmd == "list":
-            out = [summary(json.loads(p.read_text())) for p in sorted(WORKFLOWS.glob("*/state.json"))]
+            out = []
+            for p in sorted(WORKFLOWS.glob("*/state.json")):
+                try:
+                    out.append(summary(json.loads(p.read_text())))
+                except (OSError, ValueError, KeyError) as e:
+                    out.append({"id": p.parent.name, "error": f"unreadable state.json: {e}"})
         elif a.cmd == "advance":
             out = summary(cmd_advance(a))
         elif a.cmd == "approve":

@@ -79,7 +79,8 @@ brief ─► draft ─► review(R) ─► decide ─► revise ─┐
   anything still blocking is **escalated** to you.
 - **Checkpoints**: any of `after_brief`, `after_draft`, `after_each_review`,
   `before_finalize` (default: `before_finalize`). The workflow stops with status
-  `awaiting_approval` until you answer. Only your own message counts as approval.
+  `awaiting_approval` until you answer. Only your own message counts as approval. While waiting, `wf.py advance` refuses every move; "changes requested" keeps the
+  workflow at that checkpoint (`changes_requested`) until the changes are made and approval is asked again.
 
 ### Files in a workflow folder
 

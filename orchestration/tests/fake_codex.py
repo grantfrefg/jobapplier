@@ -40,6 +40,9 @@ if args[:2] == ["login", "status"]:
     if mode == "apikey":
         print("Logged in using an API key - sk-****")
         sys.exit(0)
+    if mode == "unknown_login":
+        print("Logged in")
+        sys.exit(0)
     print("Logged in using ChatGPT")
     sys.exit(0)
 
