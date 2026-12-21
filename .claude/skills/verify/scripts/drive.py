@@ -1,0 +1,220 @@
+"""Drive the Jobapplier UI like a user and record evidence.
+
+    python .claude/skills/verify/scripts/drive.py RUN JOURNEY [JOURNEY ...]
+    python .claude/skills/verify/scripts/drive.py RUN all
+
+RUN is the folder launch.sh printed. Journeys are listed in JOURNEYS below and described in
+features/*.md. Each journey clicks through the page (never calls internal JS), then checks the
+saved files or API as well as the screen. Evidence goes to verify-evidence/<time>-<journey>/:
+before/after screenshots, the browser console, and result.json. Exit code 1 if any check fails.
+Nothing here presses buttons that call an AI or job boards (Run, Tailor ticked jobs, Apply).
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+import time
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+from playwright.sync_api import Page, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[4]
+
+
+class Journey:
+    def __init__(self, name: str, page: Page, run: Path, out: Path):
+        self.name, self.page, self.run, self.out = name, page, run, out
+        self.data = run / "data"
+        self.port = (run / "port").read_text().strip()
+        self.checks: list[dict] = []
+        self.shot_n = 0
+
+    def shot(self, label: str) -> None:
+        self.shot_n += 1
+        self.page.screenshot(path=str(self.out / f"{self.shot_n:02d}-{label}.png"), full_page=True)
+
+    def check(self, what: str, ok: bool, seen=None) -> None:
+        self.checks.append({"check": what, "ok": bool(ok), "seen": seen})
+        print(("  PASS " if ok else "  FAIL ") + what + ("" if ok else f" (saw: {seen!r})"))
+
+    def api(self, path: str):
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
+            return json.loads(r.read())
+
+    def toast(self) -> str:
+        """The message a save just showed (it stays up 3.5 s)."""
+        self.page.wait_for_selector("#toast", state="visible", timeout=10000)
+        return self.page.text_content("#toast") or ""
+
+    def setup_step(self, title: str) -> None:
+        """Open a Setup step the way a person does: the step list on the left."""
+        self.page.click('button[data-tab="setup"]')
+        self.page.click(f'#setup-steps button.setup-step:has-text("{title}")')
+        self.page.wait_for_selector(f'.setup-panel.active[data-title="{title}"]')
+
+
+# ---------- journeys (one per feature file) ----------
+
+def resume(j: Journey) -> None:
+    """features/setup-resume.md: paste resume text, save, survives a reload."""
+    j.setup_step("Your resume")
+    j.shot("before")
+    text = (j.data / "resume.txt").read_text(encoding="utf-8") + "\nVERIFY: Tableau certified analyst, 2026\n"
+    j.page.fill("#resume-text", text)
+    j.page.click("#save-resume")
+    msg = j.toast()
+    j.check("save shows a success message", "saved" in msg.lower() and "couldn" not in msg.lower(), msg)
+    j.shot("after-save")
+    saved = (j.data / "resume.txt").read_text(encoding="utf-8")
+    j.check("resume.txt on disk has the new line", "VERIFY: Tableau certified analyst" in saved, saved[-80:])
+    j.page.reload(wait_until="networkidle")
+    j.setup_step("Your resume")
+    j.check("the text box still has it after a reload",
+            "VERIFY: Tableau certified analyst" in j.page.input_value("#resume-text"))
+
+
+def profile(j: Journey) -> None:
+    """features/setup-profile.md: change the phone number, save, profile.json changes."""
+    j.setup_step("Your profile")
+    j.shot("before")
+    field = '#profile-form [data-path="personal.phone"]'
+    j.page.fill(field, "0411 222 333")
+    j.check("the step is marked unsaved after an edit",
+            j.page.is_visible('#setup-steps button.setup-step:has-text("Your profile") .step-unsaved'))
+    j.page.click("#save-profile")
+    msg = j.toast()
+    j.check("save shows 'Profile saved'", "profile saved" in msg.lower(), msg)
+    j.shot("after-save")
+    saved = json.loads((j.data / "profile.json").read_text(encoding="utf-8"))
+    j.check("profile.json has the new phone", saved["personal"]["phone"] == "0411 222 333", saved["personal"]["phone"])
+    j.check("the step is no longer marked unsaved",
+            not j.page.is_visible('#setup-steps button.setup-step:has-text("Your profile") .step-unsaved'))
+
+
+def search(j: Journey) -> None:
+    """features/job-search.md: student hint, pick the student job type, save, searches.yaml changes."""
+    j.setup_step("Job search")
+    j.page.select_option("#s-jobtype", "fulltime")
+    j.check("a student-visa profile gets the student hint", j.page.is_visible("#s-student-hint"))
+    j.shot("hint")
+    j.page.click("#s-student-use")
+    j.check("'Use it' picks the student type", j.page.input_value("#s-jobtype") == "student",
+            j.page.input_value("#s-jobtype"))
+    j.page.fill("#s-roles", "Data Analyst, Graduate Data Scientist")
+    j.page.click("#save-searches")
+    msg = j.toast()
+    j.check("save shows 'Job search saved'", "job search saved" in msg.lower(), msg)
+    j.shot("after-save")
+    saved = (j.data / "searches.yaml").read_text(encoding="utf-8")
+    j.check("searches.yaml has the student type and both titles",
+            'job_type: "student"' in saved and "Graduate Data Scientist" in saved, saved)
+
+
+def choose(j: Journey) -> None:
+    """features/choose-jobs.md: untailored scored jobs listed, 1-2 scores hidden until 'Show them'."""
+    j.page.click('button[data-tab="find"]')
+    j.page.wait_for_selector("#choose-jobs tr")
+    jobs = j.api("/api/jobs?view=choose")
+    low = [x for x in jobs if (x.get("fit_score") or 0) <= 2]
+    rows = j.page.locator("#choose-jobs tr").count()
+    j.shot("hidden")
+    j.check("rows = untailored jobs minus the 1-2 scores", rows == len(jobs) - len(low), (rows, len(jobs), len(low)))
+    j.check("the note says how many are hidden", f"{len(low)} job" in (j.page.text_content("#choose-low") or ""),
+            j.page.text_content("#choose-low"))
+    j.page.click("#choose-low a")
+    j.page.wait_for_function(f"document.querySelectorAll('#choose-jobs tr').length === {len(jobs)}")
+    j.shot("shown")
+    j.check("'Show them' lists every untailored job", j.page.locator("#choose-jobs tr").count() == len(jobs))
+    j.page.click("#choose-jobs tr:first-child input[type=checkbox]")
+    j.check("ticking a job counts it on the Tailor button", "(1)" in (j.page.text_content("#tailor-chosen") or ""),
+            j.page.text_content("#tailor-chosen"))
+
+
+def apply_list(j: Journey) -> None:
+    """features/apply-jobs.md: tailored jobs are ready to apply; All jobs hides the 1-2 scores."""
+    j.page.click('button[data-tab="apply"]')
+    j.page.wait_for_selector("#jobs tr")
+    ready = j.api("/api/jobs?view=ready")
+    j.shot("ready")
+    j.check("Ready to apply lists the tailored jobs", j.page.locator("#jobs tr").count() == len(ready),
+            (j.page.locator("#jobs tr").count(), len(ready)))
+    j.page.select_option("#job-view", "all")
+    j.page.wait_for_function("document.querySelector('#jobs-low') && document.querySelector('#jobs-low').textContent")
+    every = j.api("/api/jobs?view=all")
+    low = [x for x in every if (x.get("fit_score") or 0) <= 2 and not x.get("tailored_at")]
+    j.shot("all")
+    j.check("All jobs hides the 1-2 scores", j.page.locator("#jobs tr").count() == len(every) - len(low),
+            (j.page.locator("#jobs tr").count(), len(every), len(low)))
+
+
+JOURNEYS = {"resume": resume, "profile": profile, "search": search, "choose": choose, "apply": apply_list}
+
+
+def launch_browser(p):
+    """Playwright's own Chromium, else an installed Chrome/Edge (the app's own finder), else the
+    preinstalled cloud-container copy."""
+    try:
+        return p.chromium.launch()
+    except Exception as first:
+        from applypilot import config
+        for exe in [*config.find_system_browsers(), "/opt/pw-browsers/chromium"]:
+            if exe and Path(exe).exists():
+                return p.chromium.launch(executable_path=exe)
+        raise first
+
+
+def main() -> int:
+    run, names = Path(sys.argv[1]).resolve(), sys.argv[2:]
+    if names == ["all"]:
+        names = list(JOURNEYS)
+    unknown = [n for n in names if n not in JOURNEYS]
+    if not names or unknown:
+        print(f"usage: drive.py RUN {{{'|'.join(JOURNEYS)}|all}} ...  (unknown: {unknown})")
+        return 2
+    port = (run / "port").read_text().strip()
+    failed = []
+    with sync_playwright() as p:
+        browser = launch_browser(p)
+        for name in names:
+            out = ROOT / "verify-evidence" / f"{datetime.now():%Y%m%d-%H%M%S}-{name}"
+            out.mkdir(parents=True, exist_ok=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            console: list[str] = []
+            page.on("console", lambda m: console.append(f"{m.type}: {m.text}"))
+            page.on("pageerror", lambda e: console.append(f"pageerror: {e}"))
+            page.on("response", lambda r: r.status >= 400
+                    and console.append(f"http {r.status}: {r.request.method} {r.url}"))
+            page.on("dialog", lambda d: (console.append(f"dialog: {d.message}"), d.dismiss()))
+            page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
+            j = Journey(name, page, run, out)
+            print(f"{name}:")
+            started = time.time()
+            try:
+                JOURNEYS[name](j)
+            except Exception as e:  # a missing element or timeout is a failed journey, with a picture
+                j.check(f"journey ran to the end ({type(e).__name__})", False, str(e).splitlines()[0])
+                j.shot("error")
+            # "error: Failed to load resource" repeats an http line without its URL
+            errors = [c for c in console if c.startswith(("pageerror", "http "))]
+            j.check("no page errors in the console", not errors, errors)
+            (out / "console.txt").write_text("\n".join(console), encoding="utf-8")
+            ok = all(c["ok"] for c in j.checks)
+            (out / "result.json").write_text(json.dumps(
+                {"journey": name, "ok": ok, "seconds": round(time.time() - started, 1), "checks": j.checks},
+                indent=2), encoding="utf-8")
+            shutil.copy(run / "ui.log", out / "ui.log")
+            print(f"  {'OK' if ok else 'FAILED'}: evidence in {out.relative_to(ROOT)}")
+            if not ok:
+                failed.append(name)
+            page.close()
+        browser.close()
+    print("all journeys passed" if not failed else f"FAILED: {', '.join(failed)}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
