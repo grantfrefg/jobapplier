@@ -5,7 +5,8 @@
 CASE is an eval case in evals/scoring/cases/ (default student_data_au: a data-science
 Master's student on a student visa in Sydney, 10 scored jobs, scores 1-9). The data has a
 profile, resume, search, a fake Gemini key and scored jobs; jobs scoring 8+ are tailored, so
-both "Choose jobs to tailor" and Apply have rows. Nothing here calls an AI or the network.
+both "Choose jobs to tailor" and Apply have rows; one tailored job waits for a rewrite a
+stopped run didn't finish (redo_requested). Nothing here calls an AI or the network.
 """
 
 import json
@@ -52,7 +53,7 @@ profile["skills_confirmed"] = True
 
 conn = database.init_db(data / "applypilot.db")
 now = datetime.now(timezone.utc)
-(data / "tailored").mkdir(exist_ok=True)
+(data / "tailored_resumes").mkdir(exist_ok=True)  # config.TAILORED_DIR
 for i, job in enumerate(case["jobs"]):
     label, url = job["label"], f"https://www.linkedin.com/jobs/view/{9000 + i}"
     when = (now - timedelta(hours=i * 5)).isoformat()
@@ -61,9 +62,11 @@ for i, job in enumerate(case["jobs"]):
                discovered_at=when, detail_scraped_at=when, application_url=url,
                fit_score=label["score"], score_reasoning=label["why"], scored_at=when)
     if label["score"] >= 8:
-        path = data / "tailored" / f"job{i}.txt"
+        path = data / "tailored_resumes" / f"job{i}.txt"
         path.write_text(case["resume"], encoding="utf-8")
         row.update(tailored_resume_path=str(path), tailored_at=when, tailor_status="approved")
+        if i == 5:  # a run stopped before rewriting this one: More… offers "Cancel the rewrite"
+            row["redo_requested"] = 1
     conn.execute(f"INSERT INTO jobs ({','.join(row)}) VALUES ({','.join('?' * len(row))})", list(row.values()))
 conn.commit()
 print(f"seeded {data} with {case_name}: {len(case['jobs'])} jobs")
