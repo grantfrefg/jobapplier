@@ -17,7 +17,7 @@ RUN=$(.claude/skills/verify/scripts/launch.sh 8790)          # optional 2nd arg:
 
 It seeds a new folder from `evals/scoring/cases/<case>.yaml` with `seed.py`, starts the UI in the background, and waits until `/api/status` answers as `applypilot`. It prints the run folder (`$RUN`: `data/`, `pid`, `port`, `ui.log`) on stdout. It refuses a port that's already serving.
 
-The seeded account: a data-science Master's student on a student visa in Sydney, with a complete profile, resume and search, a **fake** Gemini key, and 10 scored jobs (scores 9, 9, 8, 8 are tailored; 4, 4, 3 are untailored; 2, 2, 1 are low scores, hidden by default). Seed another case with `launch.sh 8790 marketing_performance`.
+The seeded account: a data-science Master's student on a student visa in Sydney, with a complete profile, resume and search, a **fake** Gemini key, and 10 scored jobs (scores 9, 9, 8, 8 are tailored, in `tailored_resumes/`, and one of the 8s waits for a rewrite a stopped run didn't finish; 4, 4, 3 are untailored; 2, 2, 1 are low scores, hidden by default). Seed another case with `launch.sh 8790 marketing_performance`.
 
 Needs: the repo installed (`pip install -e ".[dev,ui]"`) and Playwright for Python (a dependency). `drive.py` uses Playwright's Chromium, falling back to the installed Chrome or Edge, then to `/opt/pw-browsers/chromium`.
 
@@ -35,12 +35,13 @@ Read-only. It checks four things: the process is alive, the served version equal
 python .claude/skills/verify/scripts/drive.py "$RUN" resume profile   # or: all
 ```
 
-Journeys: `resume`, `profile`, `search`, `choose`, `apply`. Each one is a function in `drive.py`, and there is one feature file per journey in `features/`. They click the way a person does:
+Journeys: `resume`, `profile`, `search`, `look`, `choose`, `apply`, `more`. Each one is a function in `drive.py`, and there is one feature file per journey in `features/`. They click the way a person does:
 - tabs: `button[data-tab="setup|find|apply|guide"]`;
 - Setup steps: the left list, `#setup-steps button.setup-step:has-text("<step title>")`, with the panel at `.setup-panel.active[data-title="<step title>"]`;
 - save buttons: `#save-resume`, `#save-profile`, `#save-searches`;
 - profile fields: `#profile-form [data-path="section.key"]`;
-- the confirmation: `#toast`.
+- the confirmation: `#toast`;
+- a job row's More… menu: `select.more-menu`, chosen by its option label.
 
 To add a journey, write a function taking `Journey` (`j.setup_step`, `j.toast`, `j.check`, `j.shot`, `j.api`), add it to `JOURNEYS`, and add its feature file.
 
@@ -68,5 +69,5 @@ It kills only the pid that `launch.sh` recorded and deletes that run folder (it 
 ## Gotchas
 
 - **The data folder is read once at import.** `seed.py` and the UI read `APPLYPILOT_DIR` when they start, so a second account means a second `launch.sh`, not a changed environment variable.
-- **Unsaved changes ask before you leave.** Leaving a Setup step with unsaved edits opens a `confirm()` dialog. `drive.py` dismisses dialogs and logs them in `console.txt`, so save before you switch steps.
+- **Unsaved changes ask before you leave.** Leaving a Setup step with unsaved edits opens a `confirm()` dialog. `drive.py` dismisses dialogs and logs them in `console.txt`, so save before you switch steps. A journey that must click OK sets `j.accept_dialogs = True` around that one action (see `more_menu`).
 - **The desktop build isn't covered.** It adds tab-close quitting and native file pickers (`src/applypilot/desktop.py`), and this skill doesn't drive them. Test those with `tests/test_desktop_launch.py` or on a real Mac or Windows build.

@@ -32,6 +32,7 @@ class Journey:
         self.port = (run / "port").read_text().strip()
         self.checks: list[dict] = []
         self.shot_n = 0
+        self.accept_dialogs = False  # confirm() answers: dismissed unless a journey says it clicks OK
 
     def shot(self, label: str) -> None:
         self.shot_n += 1
@@ -151,7 +152,62 @@ def apply_list(j: Journey) -> None:
             (j.page.locator("#jobs tr").count(), len(every), len(low)))
 
 
-JOURNEYS = {"resume": resume, "profile": profile, "search": search, "choose": choose, "apply": apply_list}
+def look(j: Journey) -> None:
+    """features/resume-look.md: changes save at once (no Save button), and Next moves on."""
+    j.setup_step("Resume look")
+    j.check("the step says what's in use and that it saves by itself",
+            "In use:" in (j.page.text_content("#look-saved") or ""), j.page.text_content("#look-saved"))
+    j.shot("before")
+    j.page.select_option("#look-accent", "teal")
+    msg = j.toast()
+    j.check("changing the colour shows 'Resume look saved'", "resume look saved" in msg.lower(), msg)
+    env = (j.data / ".env").read_text(encoding="utf-8")
+    j.check(".env has RESUME_ACCENT=teal", "RESUME_ACCENT=teal" in env, env)
+    note = j.page.text_content("#look-saved") or ""
+    j.check("the note says Saved and the new colour", "Saved" in note and "teal" in note, note)
+    j.page.wait_for_function("document.querySelector('#look-preview').contentDocument?.body?.innerText.length > 50")
+    name = next(ln.strip() for ln in (j.data / "resume.txt").read_text(encoding="utf-8").splitlines() if ln.strip())
+    shown = j.page.frame_locator("#look-preview").locator("body").inner_text()
+    j.check("the preview is this account's newest tailored resume, not the sample", name in shown, shown[:80])
+    j.shot("after-change")
+    j.page.click("#step-next")
+    j.page.wait_for_selector('.setup-panel.active[data-title="Optional extras"]', timeout=5000)
+    j.check("Next moves to Optional extras",
+            j.page.is_visible('.setup-panel.active[data-title="Optional extras"]'))
+    j.shot("after-next")
+
+
+def more_menu(j: Journey) -> None:
+    """features/apply-jobs.md (More… menus): cancel a waiting rewrite, mark a job applied."""
+    j.page.click('button[data-tab="apply"]')
+    j.page.wait_for_selector("#jobs tr")
+    waiting = [x for x in j.api("/api/jobs?view=ready") if x.get("redo_requested")]
+    j.check("the seed has a job waiting for a rewrite", len(waiting) == 1, len(waiting))
+    row = j.page.locator("#jobs tr", has=j.page.locator("option", has_text="Cancel the rewrite"))
+    j.shot("before")
+    row.locator("select.more-menu").select_option(label="Cancel the rewrite")
+    msg = j.toast()
+    j.check("'Cancel the rewrite' shows 'Rewrite cancelled'", "rewrite cancelled" in msg.lower(), msg)
+    still = [x for x in j.api("/api/jobs?view=ready") if x.get("redo_requested")]
+    j.check("no job waits for a rewrite any more", not still, still)
+
+    ready = j.api("/api/jobs?view=ready")
+    first = j.page.locator("#jobs tr").first
+    title = first.locator("td:nth-child(2) a").text_content()
+    j.accept_dialogs = True  # "Mark … as applied?" → OK
+    first.locator("select.more-menu").select_option(label="I applied myself")
+    msg = j.toast()
+    j.accept_dialogs = False
+    j.check("'I applied myself' shows 'Marked as applied'", "marked as applied" in msg.lower(), msg)
+    applied = j.api("/api/jobs?view=applied")
+    j.check("the job is in the Applied view", any(x["title"] == title for x in applied), [x["title"] for x in applied])
+    j.page.wait_for_function(f"document.querySelectorAll('#jobs tr').length === {len(ready) - 1}")
+    j.check("Ready to apply has one row fewer", j.page.locator("#jobs tr").count() == len(ready) - 1)
+    j.shot("after")
+
+
+JOURNEYS = {"resume": resume, "profile": profile, "search": search, "look": look, "choose": choose,
+            "apply": apply_list, "more": more_menu}
 
 
 def launch_browser(p):
@@ -188,9 +244,10 @@ def main() -> int:
             page.on("pageerror", lambda e: console.append(f"pageerror: {e}"))
             page.on("response", lambda r: r.status >= 400
                     and console.append(f"http {r.status}: {r.request.method} {r.url}"))
-            page.on("dialog", lambda d: (console.append(f"dialog: {d.message}"), d.dismiss()))
-            page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
             j = Journey(name, page, run, out)
+            page.on("dialog", lambda d, j=j: (console.append(f"dialog: {d.message}"),
+                                               d.accept() if j.accept_dialogs else d.dismiss()))
+            page.goto(f"http://127.0.0.1:{port}/", wait_until="networkidle")
             print(f"{name}:")
             started = time.time()
             try:
