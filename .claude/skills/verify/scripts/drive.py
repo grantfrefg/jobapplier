@@ -206,8 +206,77 @@ def more_menu(j: Journey) -> None:
     j.shot("after")
 
 
-JOURNEYS = {"resume": resume, "profile": profile, "search": search, "look": look, "choose": choose,
-            "apply": apply_list, "more": more_menu}
+def ai_settings(j: Journey) -> None:
+    """features/ai-settings.md: pick the browser engine, change the daily limit, save; .env changes.
+    Never presses Test AI or Test browser (the key is fake) or the Claude Code / Codex set-up buttons."""
+    j.setup_step("AI and applying")
+    j.shot("before")
+    j.page.check('input[name="engine"][value="local_playwright"]')
+    j.page.click('details[data-provider="gemini"] > summary:has-text("Request limits")')  # collapsed by default
+    j.page.fill("#daily-limit", "321")
+    j.page.click("#save-settings")
+    msg = j.toast()
+    j.check("save shows 'Settings saved'", "settings saved" in msg.lower(), msg)
+    env = (j.data / ".env").read_text(encoding="utf-8")
+    j.check(".env has the engine and the limit",
+            "EXECUTION_ENGINE=local_playwright" in env and "GEMINI_DAILY_LIMIT=321" in env, env)
+    j.check("the header badge names the browser engine",
+            "browser" in (j.page.text_content("#engine-badge") or "").lower(), j.page.text_content("#engine-badge"))
+    j.check("the saved key is masked, not shown", "verify-key-not-real" not in j.page.input_value("#gemini"),
+            j.page.input_value("#gemini"))
+    j.shot("after-save")
+
+
+def skills(j: Journey) -> None:
+    """features/setup-skills.md: the skills step saves even while contact details are missing
+    (a tester couldn't save it: it demanded her name, email and phone first)."""
+    prof = json.loads((j.data / "profile.json").read_text(encoding="utf-8"))
+    prof["personal"]["phone"] = ""  # her state: contact details not filled in yet
+    (j.data / "profile.json").write_text(json.dumps(prof, indent=2), encoding="utf-8")
+    j.page.reload(wait_until="networkidle")
+    j.setup_step("Industry and skills")
+    box = j.page.locator('#skills-slot input[data-path^="skills_boundary."]').first
+    key = (box.get_attribute("data-path") or "").split(".")[1]
+    box.fill((box.input_value() + ", Tableau").lstrip(", "))
+    j.shot("before-save")
+    j.page.click('.setup-panel.active .save-profile')
+    msg = j.toast()
+    j.check("save works and names what's still needed", msg.lower().startswith("saved") and "phone" in msg.lower(), msg)
+    saved = json.loads((j.data / "profile.json").read_text(encoding="utf-8"))
+    j.check(f"profile.json skills_boundary.{key} has Tableau", "Tableau" in saved["skills_boundary"].get(key, []),
+            saved["skills_boundary"].get(key))
+    j.shot("after-save")
+
+
+def extras(j: Journey) -> None:
+    """features/optional-extras.md: save a writing sample and a story; both files change."""
+    j.setup_step("Optional extras")
+    j.page.fill("#writing-sample", "Dear team, I keep reports short and lead with the number that matters.")
+    j.page.click("#save-writing")
+    msg = j.toast()
+    j.check("writing sample save shows 'Saved'", msg.strip().lower().startswith("saved"), msg)
+    sample_file = j.data / "writing_sample.txt"
+    sample = sample_file.read_text(encoding="utf-8") if sample_file.exists() else ""
+    j.check("writing_sample.txt has the text", "lead with the number" in sample, sample[:80])
+    j.page.click("#add-story")
+    story = j.page.locator("#stories .story").last
+    story.locator(".story-role").fill("Harbour Analytics (Data Analyst intern)")
+    story.locator(".story-answer").fill("Rebuilt the weekly churn report in Python: 4 hours down to 20 minutes.")
+    j.page.click("#save-stories")
+    msg = j.toast()
+    j.check("save shows 'Stories saved'", "stories saved" in msg.lower(), msg)
+    path = j.data / "stories.json"
+    saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    j.check("stories.json has the story", any("churn report" in str(x) for x in saved), saved)
+    j.page.reload(wait_until="networkidle")
+    j.setup_step("Optional extras")
+    answers = j.page.locator("#stories .story-answer").evaluate_all("e => e.map(x => x.value)")
+    j.check("the story is still listed after a reload", any("churn report" in v for v in answers), answers)
+    j.shot("after-reload")
+
+
+JOURNEYS = {"ai": ai_settings, "resume": resume, "skills": skills, "profile": profile, "search": search,
+            "look": look, "extras": extras, "choose": choose, "apply": apply_list, "more": more_menu}
 
 
 def launch_browser(p):

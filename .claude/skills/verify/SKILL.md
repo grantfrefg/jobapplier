@@ -35,7 +35,7 @@ Read-only. It checks four things: the process is alive, the served version equal
 python .claude/skills/verify/scripts/drive.py "$RUN" resume profile   # or: all
 ```
 
-Journeys: `resume`, `profile`, `search`, `look`, `choose`, `apply`, `more`. Each one is a function in `drive.py`, and there is one feature file per journey in `features/`. They click the way a person does:
+Journeys, in Setup order: `ai`, `resume`, `skills`, `profile`, `search`, `look`, `extras`, then `choose`, `apply`, `more`. Each one is a function in `drive.py`, and there is one feature file per journey in `features/`. They click the way a person does:
 - tabs: `button[data-tab="setup|find|apply|guide"]`;
 - Setup steps: the left list, `#setup-steps button.setup-step:has-text("<step title>")`, with the panel at `.setup-panel.active[data-title="<step title>"]`;
 - save buttons: `#save-resume`, `#save-profile`, `#save-searches`;
@@ -45,7 +45,7 @@ Journeys: `resume`, `profile`, `search`, `look`, `choose`, `apply`, `more`. Each
 
 To add a journey, write a function taking `Journey` (`j.setup_step`, `j.toast`, `j.check`, `j.shot`, `j.api`), add it to `JOURNEYS`, and add its feature file.
 
-Never drive the AI or job-board buttons (**Run**, **Tailor ticked jobs**, **Apply**, **Test AI**): the key is fake, and they would hit the network. For a change to those paths, prove the UI part here and the pipeline part with `pytest` (fake LLM in `tests/test_writing.py`).
+Never drive the AI or job-board buttons (**Run**, **Tailor ticked jobs**, **Apply**, **Test AI**, **Test browser**, the Claude Code / Codex install and sign-in buttons): the key is fake, and they would hit the network. For a change to those paths, prove the UI part here and the pipeline part with `pytest` (fake LLM in `tests/test_writing.py`).
 
 ## Evidence
 
