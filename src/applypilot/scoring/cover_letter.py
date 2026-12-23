@@ -170,7 +170,7 @@ Output ONLY the letter text. No subject lines. No "Here is the cover letter:" pr
 def job_text(job: dict) -> str:
     """The target job as shown to the LLM (shared with tailor.py)."""
     return (
-        f"TITLE: {job['title']}\n"
+        f"TITLE: {job_title(job)}\n"
         f"COMPANY: {job.get('company') or job.get('site') or 'unknown'}\n"
         f"LOCATION: {job.get('location', 'N/A')}\n\n"
         f"DESCRIPTION:\n{(job.get('full_description') or '')[:6000]}"

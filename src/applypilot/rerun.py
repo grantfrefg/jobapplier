@@ -116,7 +116,7 @@ def _enrich(conn, jobs: list[dict], validation: str) -> None:
     from applypilot.enrichment.detail import SITE_DELAYS, scrape_site_batch
     by_site: dict[str, list[tuple]] = {}
     for job in jobs:
-        by_site.setdefault(job["site"], []).append((job["url"], job["title"]))
+        by_site.setdefault(job["site"], []).append((job["url"], job_title(job)))
     for site, batch in by_site.items():
         stats = scrape_site_batch(conn, site, batch, delay=SITE_DELAYS.get(site, 2.0))
         log.info("%s: %d ok, %d partial, %d error (a page that fails keeps the description it had)",
@@ -140,7 +140,7 @@ def _tailor(conn, jobs: list[dict], validation: str) -> None:
 
 
 def _prefix(job: dict) -> str:
-    title = re.sub(r"[^\w\s-]", "", job["title"] or "")[:50].strip().replace(" ", "_")
+    title = re.sub(r"[^\w\s-]", "", job_title(job))[:50].strip().replace(" ", "_")
     site = re.sub(r"[^\w\s-]", "", job.get("company") or job["site"] or "")[:20].strip().replace(" ", "_")
     return f"{site}_{title}"
 

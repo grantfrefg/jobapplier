@@ -8,6 +8,12 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Fixed
+- A job with no title could still crash applying, the apply log, prompts and a few CLI and view pages (they read the title directly; tailoring was fixed in 0.20.5). Every place now uses `job_title()`, and a test keeps it that way.
+
+### Added
+- Internal: `CLAUDE.md` with the repo's working rules and release steps, and a project hook that runs the CI lint before any `git push` by Claude and blocks the push if it fails.
+
 ## [0.20.9] - 2026-12-23
 
 ### Changed

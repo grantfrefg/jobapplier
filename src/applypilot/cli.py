@@ -370,7 +370,7 @@ def ats(
     from pathlib import Path
 
     from applypilot.config import RESUME_PATH
-    from applypilot.database import get_connection
+    from applypilot.database import get_connection, job_title
     from applypilot.scoring import ats as ats_mod
 
     original = RESUME_PATH.read_text(encoding="utf-8") if RESUME_PATH.exists() else ""
@@ -387,7 +387,7 @@ def ats(
                                    pdf_path=pdf if pdf.exists() else None)
         except OSError:
             continue
-        console.print(f"\n[bold]{report['score']:>3}/100[/bold]  {job['title']} ({job.get('company') or job['site']})"
+        console.print(f"\n[bold]{report['score']:>3}/100[/bold]  {job_title(job)} ({job.get('company') or job['site']})"
                       f"  keywords {report['keyword_match']}%")
         for issue in report["issues"]:
             console.print(f"       - {issue}")

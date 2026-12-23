@@ -930,7 +930,7 @@ def run_tailoring(min_score: int = 7, limit: int = 20,
             # Save job description for traceability
             job_path = TAILORED_DIR / f"{prefix}_JOB.txt"
             job_desc = (
-                f"Title: {job['title']}\n"
+                f"Title: {title_of(job)}\n"
                 f"Company: {job['site']}\n"
                 f"Location: {job.get('location', 'N/A')}\n"
                 f"Score: {job.get('fit_score', 'N/A')}\n"

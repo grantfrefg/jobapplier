@@ -36,6 +36,7 @@ from applypilot.apply.dashboard import (
     init_worker, update_state, add_event, get_state,
     render_full, get_totals,
 )
+from applypilot.database import job_title
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +244,7 @@ def gen_prompt(target_url: str, min_score: int = 7,
     # Write prompt file
     config.ensure_dirs()
     site_slug = (job.get("site") or "unknown")[:20].replace(" ", "_")
-    prompt_file = config.LOG_DIR / f"prompt_{site_slug}_{job['title'][:30].replace(' ', '_')}.txt"
+    prompt_file = config.LOG_DIR / f"prompt_{site_slug}_{job_title(job)[:30].replace(' ', '_')}.txt"
     prompt_file.write_text(prompt, encoding="utf-8")
 
     # Write MCP config for reference
@@ -363,16 +364,16 @@ def run_job(job: dict, port: int, worker_id: int = 0,
     env.pop("CLAUDECODE", None)
     env.pop("CLAUDE_CODE_ENTRYPOINT", None)
 
-    update_state(worker_id, status="applying", job_title=job["title"],
+    update_state(worker_id, status="applying", job_title=job_title(job),
                  company=job.get("site", ""), score=job.get("fit_score", 0),
                  start_time=time.time(), actions=0, last_action="starting")
-    add_event(f"[W{worker_id}] Starting: {job['title'][:40]} @ {job.get('site', '')}")
+    add_event(f"[W{worker_id}] Starting: {job_title(job)[:40]} @ {job.get('site', '')}")
 
     worker_log = config.LOG_DIR / f"worker-{worker_id}.log"
     ts_header = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     log_header = (
         f"\n{'=' * 60}\n"
-        f"[{ts_header}] {job['title']} @ {job.get('site', '')}\n"
+        f"[{ts_header}] {job_title(job)} @ {job.get('site', '')}\n"
         f"URL: {job.get('application_url') or job['url']}\n"
         f"Score: {job.get('fit_score', 'N/A')}/10\n"
         f"{'=' * 60}\n"
@@ -504,7 +505,7 @@ def _outcome(output: str, job: dict, worker_id: int, start: float, agent: str) -
 
     for result_status in ["READY", "APPLIED", "EXPIRED", "CAPTCHA", "LOGIN_ISSUE"]:
         if f"RESULT:{result_status}" in output:
-            add_event(f"[W{worker_id}] {result_status} ({elapsed}s): {job['title'][:30]}")
+            add_event(f"[W{worker_id}] {result_status} ({elapsed}s): {job_title(job)[:30]}")
             update_state(worker_id, status=result_status.lower(),
                          last_action=f"{result_status} ({elapsed}s)")
             return result_status.lower(), duration_ms
@@ -520,7 +521,7 @@ def _outcome(output: str, job: dict, worker_id: int, start: float, agent: str) -
                 reason = _clean_reason(reason)
                 PROMOTE_TO_STATUS = {"captcha", "expired", "login_issue"}
                 if reason in PROMOTE_TO_STATUS:
-                    add_event(f"[W{worker_id}] {reason.upper()} ({elapsed}s): {job['title'][:30]}")
+                    add_event(f"[W{worker_id}] {reason.upper()} ({elapsed}s): {job_title(job)[:30]}")
                     update_state(worker_id, status=reason,
                                  last_action=f"{reason.upper()} ({elapsed}s)")
                     return reason, duration_ms
@@ -604,10 +605,10 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
     last_message = worker_dir / "codex-last-message.txt"
     cmd = codex_command(port, last_message, os.environ.get("CODEX_MODEL", "").strip())
 
-    update_state(worker_id, status="applying", job_title=job["title"],
+    update_state(worker_id, status="applying", job_title=job_title(job),
                  company=job.get("site", ""), score=job.get("fit_score", 0),
                  start_time=time.time(), actions=0, last_action="starting")
-    add_event(f"[W{worker_id}] Starting (Codex): {job['title'][:40]} @ {job.get('site', '')}")
+    add_event(f"[W{worker_id}] Starting (Codex): {job_title(job)[:40]} @ {job.get('site', '')}")
     worker_log = config.LOG_DIR / f"worker-{worker_id}.log"
     start = time.time()
     proc = None
@@ -622,7 +623,7 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
         text_parts: list[str] = []
         browser_calls = 0
         with open(worker_log, "a", encoding="utf-8") as lf:
-            lf.write(f"\n{'=' * 60}\n[{datetime.now():%Y-%m-%d %H:%M:%S}] {job['title']} @ {job.get('site', '')}"
+            lf.write(f"\n{'=' * 60}\n[{datetime.now():%Y-%m-%d %H:%M:%S}] {job_title(job)} @ {job.get('site', '')}"
                      f" (Codex)\nURL: {job.get('application_url') or job['url']}\n{'=' * 60}\n")
             for line in proc.stdout:
                 line = line.strip()
@@ -830,7 +831,7 @@ def worker_loop(worker_id: int = 0, limit: int = 1,
 
             if result == "skipped":
                 release_lock(job["url"])
-                add_event(f"[W{worker_id}] Skipped: {job['title'][:30]}")
+                add_event(f"[W{worker_id}] Skipped: {job_title(job)[:30]}")
                 continue
             record_result(job, result, duration_ms)
             if result == "ready" and chrome_proc and not headless:

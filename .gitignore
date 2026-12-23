@@ -37,9 +37,11 @@ build/
 .DS_Store
 Thumbs.db
 
-# Claude Code (the project's own skills are shared)
+# Claude Code: the project's skills, hooks and shared settings are committed; personal ones aren't
 .claude/*
 !.claude/skills/
+!.claude/hooks/
+!.claude/settings.json
 
 # Evidence from .claude/skills/verify runs
 verify-evidence/
