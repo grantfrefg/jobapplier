@@ -52,7 +52,9 @@ try:
     # The page and its script/styles are bundled (they're separate files since 0.13.0)
     with urllib.request.urlopen("http://127.0.0.1:8000/", timeout=30) as r:
         assert "/static/app.js" in r.read().decode("utf-8"), "page doesn't link its script"
-    for name, marker in (("app.js", "async function api("), ("app.css", "--accent")):
+    for name, marker in (("app.js", "async function api("), ("setup.js", "async function loadSettings("),
+                         ("jobs.js", "async function loadJobs("), ("boot.js", "await refreshStatus();"),
+                         ("app.css", "--accent")):
         with urllib.request.urlopen(f"http://127.0.0.1:8000/static/{name}", timeout=30) as r:
             assert marker in r.read().decode("utf-8"), f"{name} missing from the bundle"
 

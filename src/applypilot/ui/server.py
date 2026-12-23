@@ -34,7 +34,8 @@ from applypilot import budget, config
 STATIC_DIR = Path(__file__).parent / "static"
 PROFILE_TEMPLATE_PATH = Path(__file__).parent / "profile_template.json"
 # The page's script and styles (index.html links them); nothing else in static/ is served
-STATIC_FILES = {"app.js": "text/javascript; charset=utf-8", "app.css": "text/css; charset=utf-8"}
+_JS = "text/javascript; charset=utf-8"
+STATIC_FILES = {"app.js": _JS, "setup.js": _JS, "jobs.js": _JS, "boot.js": _JS, "app.css": "text/css; charset=utf-8"}
 
 # Names this server answers to. Anything else is refused, so a web page can't
 # reach it through a DNS name pointed at 127.0.0.1 ("DNS rebinding").
