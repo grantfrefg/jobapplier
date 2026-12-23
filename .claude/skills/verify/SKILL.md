@@ -43,7 +43,7 @@ Journeys, in Setup order: `ai`, `resume`, `skills`, `profile`, `search`, `look`,
 - the confirmation: `#toast`;
 - a job row's More… menu: `select.more-menu`, chosen by its option label.
 
-To add a journey, write a function taking `Journey` (`j.setup_step`, `j.toast`, `j.check`, `j.shot`, `j.api`), add it to `JOURNEYS`, and add its feature file.
+To add a journey, write a function taking `Journey` (`j.setup_step`, `j.toast_after`, `j.reload`, `j.check`, `j.shot`, `j.api`), add it to `JOURNEYS`, and add its feature file.
 
 Never drive the AI or job-board buttons (**Run**, **Tailor ticked jobs**, **Apply**, **Test AI**, **Test browser**, the Claude Code / Codex install and sign-in buttons): the key is fake, and they would hit the network. For a change to those paths, prove the UI part here and the pipeline part with `pytest` (fake LLM in `tests/test_writing.py`).
 

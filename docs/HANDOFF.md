@@ -46,7 +46,7 @@ README, CHANGELOG, CONTRIBUTING and the Guide footer.
 
 | Area | Files | Notes |
 |---|---|---|
-| UI | `ui/server.py` (~1150 lines), `ui/static/index.html` (~960 lines of HTML, incl. the Guide), `app.js` (~1040), `app.css`; only those two are served from `/static/` | Tabs: Setup, Find jobs, Apply, Guide. `/api/jobs` builds the Apply list. |
+| UI | `ui/server.py` (the app and its routes), `ui/background.py` (pipeline subprocess, apply session, open tabs), `ui/setup_status.py` (checklist checks), `ui/local_only.py` (refuses other hosts and sites); `ui/static/index.html` (HTML, incl. the Guide), the page script in four files loaded in order (`app.js` helpers and status, `setup.js`, `jobs.js` Find and Apply, `boot.js` start-up), `app.css`; only those are served from `/static/` | Tabs: Setup, Find jobs, Apply, Guide. `/api/jobs` builds the Apply list. |
 | Desktop | `desktop.py`, `packaging/Jobapplier.spec`, `packaging/desktop_entry.py`, `smoke_test.py` | |
 | Industries | `industries.py` | Skill boxes per industry in Setup, resume skill groups for tailoring, the field for scoring. Profile key `experience.industry`. |
 | Config and data | `config.py`, `database.py` (SQLite `jobs` table; missing columns added by ALTER TABLE at start-up), `profile_options.py` | Settings live in `~/.applypilot/.env`, profile.json, searches.yaml |
@@ -85,8 +85,9 @@ Docs: `docs/HOW_IT_WORKS.md`, `docs/CONFIGURATION.md`, `docs/DESKTOP_APP.md`,
 
 ## Known gaps and things to check in the review
 
-- **Big files**: `local_engine.py`, `smartextract.py` and `ui/server.py` are candidates for
-  splitting. The UI's JS and CSS moved out of `index.html` in 0.13.0; `app.js` could be split by tab next.
+- **Big files**: `local_engine.py` and `smartextract.py` (about 1,500 lines each) are the
+  remaining candidates for splitting. Tests patch their module attributes in many places, so a split
+  means moving those patches too. `ui/server.py` and the page script were split in 0.20.9.
 - **Legacy upstream code**: `apply/launcher.py`, `chrome.py`, `prompt.py` and `dashboard.py`
   are still live: they run the Claude Code and Codex engines, and `launcher` holds the job
   queue the UI uses. They're linted since 0.13.0.
@@ -105,7 +106,7 @@ Docs: `docs/HOW_IT_WORKS.md`, `docs/CONFIGURATION.md`, `docs/DESKTOP_APP.md`,
 - **Marketing support** is prompt and vocabulary only; it hasn't been tried on a real
   marketing CV.
 - **Security/privacy surface**: the local server has no authentication. It binds to
-  127.0.0.1, and since 0.12.1 a middleware (`_refusal` in `ui/server.py`) refuses unknown Host
+  127.0.0.1, and since 0.12.1 a middleware (`refusal` in `ui/local_only.py`) refuses unknown Host
   names (DNS rebinding) and cross-site POSTs (Origin / Sec-Fetch-Site). Keep that when adding
   endpoints. API keys are in `.env` (mode 600 on POSIX). File upload endpoints for own documents
   and resumes.

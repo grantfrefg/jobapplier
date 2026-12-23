@@ -705,6 +705,13 @@ def test_page_loads_its_script_and_styles(client):
     js = client.get(f"/static/app.js?v={__version__}")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
     assert "async function api(" in js.text
+    # The page script is split in four, loaded in order: each is linked and served
+    marks = {"app.js": "async function api(", "setup.js": "async function loadSettings(",
+             "jobs.js": "async function loadJobs(", "boot.js": "await refreshStatus();"}
+    links = [html.index(f"/static/{name}?v={__version__}") for name in marks]
+    assert links == sorted(links)
+    for name, mark in marks.items():
+        assert mark in client.get(f"/static/{name}").text
     assert client.get("/static/app.css").headers["content-type"].startswith("text/css")
     for name in ("index.html", "../server.py", "..%2Fserver.py", "nope.js"):
         assert client.get("/static/" + name).status_code == 404

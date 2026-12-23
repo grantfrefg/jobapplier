@@ -8,6 +8,11 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.20.9] - 2026-12-23
+
+### Changed
+- Internal: the page script is split into four files loaded in order (`app.js`, `setup.js`, `jobs.js`, `boot.js`; together byte-identical to the old `app.js`), and `ui/server.py` moved its background classes, Setup checklist checks and local-only guard into `ui/background.py`, `ui/setup_status.py` and `ui/local_only.py`. No change in behaviour.
+
 ## [0.20.8] - 2026-12-05
 
 ### Added

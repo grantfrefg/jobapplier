@@ -1029,6 +1029,11 @@
 </main>
 <div id="toast"></div>
 
+<!-- One page script in four files, run in this order (they share top-level names): helpers, tabs and status;
+     the Setup steps; Find jobs and Apply; then the browser, tab watch and start-up -->
 <script src="/static/app.js?v=__VERSION__"></script>
+<script src="/static/setup.js?v=__VERSION__"></script>
+<script src="/static/jobs.js?v=__VERSION__"></script>
+<script src="/static/boot.js?v=__VERSION__"></script>
 </body>
 </html>

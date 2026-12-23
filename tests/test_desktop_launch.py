@@ -70,7 +70,7 @@ def test_the_launcher_tests_leave_the_environment_as_it_was(launch, monkeypatch)
 
 
 def test_closing_the_last_tab_quits_but_a_reload_does_not():
-    from applypilot.ui.server import TabWatch
+    from applypilot.ui.background import TabWatch
     now = [1000.0]
     w = TabWatch(clock=lambda: now[0])
     assert not w.all_closed()  # the page never opened: the idle timer's job, not this
@@ -88,7 +88,7 @@ def test_closing_the_last_tab_quits_but_a_reload_does_not():
 
 
 def test_two_tabs_and_a_tab_that_goes_quiet():
-    from applypilot.ui.server import TabWatch
+    from applypilot.ui.background import TabWatch
     now = [0.0]
     w = TabWatch(clock=lambda: now[0])
     w.hello("a")

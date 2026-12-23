@@ -46,10 +46,18 @@ class Journey:
         with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
             return json.loads(r.read())
 
-    def toast(self) -> str:
-        """The message a save just showed (it stays up 3.5 s)."""
+    def toast_after(self, action) -> str:
+        """Run a UI action and return the message it shows. Any toast still up is hidden first (a toast
+        stays 3.5 s, so an earlier save's message would otherwise be read as this one's)."""
+        self.page.evaluate("() => { const t = document.querySelector('#toast'); if (t) t.style.display = 'none'; }")
+        action()
         self.page.wait_for_selector("#toast", state="visible", timeout=10000)
         return self.page.text_content("#toast") or ""
+
+    def reload(self) -> None:
+        """Reload and wait for the page's start-up to finish. Not "networkidle": the page polls every 1.5 s."""
+        self.page.reload(wait_until="load")
+        self.page.wait_for_selector("#setup-steps button.setup-step")
 
     def setup_step(self, title: str) -> None:
         """Open a Setup step the way a person does: the step list on the left."""
@@ -66,13 +74,12 @@ def resume(j: Journey) -> None:
     j.shot("before")
     text = (j.data / "resume.txt").read_text(encoding="utf-8") + "\nVERIFY: Tableau certified analyst, 2026\n"
     j.page.fill("#resume-text", text)
-    j.page.click("#save-resume")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click("#save-resume"))
     j.check("save shows a success message", "saved" in msg.lower() and "couldn" not in msg.lower(), msg)
     j.shot("after-save")
     saved = (j.data / "resume.txt").read_text(encoding="utf-8")
     j.check("resume.txt on disk has the new line", "VERIFY: Tableau certified analyst" in saved, saved[-80:])
-    j.page.reload(wait_until="networkidle")
+    j.reload()
     j.setup_step("Your resume")
     j.check("the text box still has it after a reload",
             "VERIFY: Tableau certified analyst" in j.page.input_value("#resume-text"))
@@ -86,8 +93,7 @@ def profile(j: Journey) -> None:
     j.page.fill(field, "0411 222 333")
     j.check("the step is marked unsaved after an edit",
             j.page.is_visible('#setup-steps button.setup-step:has-text("Your profile") .step-unsaved'))
-    j.page.click("#save-profile")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click("#save-profile"))
     j.check("save shows 'Profile saved'", "profile saved" in msg.lower(), msg)
     j.shot("after-save")
     saved = json.loads((j.data / "profile.json").read_text(encoding="utf-8"))
@@ -106,8 +112,7 @@ def search(j: Journey) -> None:
     j.check("'Use it' picks the student type", j.page.input_value("#s-jobtype") == "student",
             j.page.input_value("#s-jobtype"))
     j.page.fill("#s-roles", "Data Analyst, Graduate Data Scientist")
-    j.page.click("#save-searches")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click("#save-searches"))
     j.check("save shows 'Job search saved'", "job search saved" in msg.lower(), msg)
     j.shot("after-save")
     saved = (j.data / "searches.yaml").read_text(encoding="utf-8")
@@ -158,8 +163,7 @@ def look(j: Journey) -> None:
     j.check("the step says what's in use and that it saves by itself",
             "In use:" in (j.page.text_content("#look-saved") or ""), j.page.text_content("#look-saved"))
     j.shot("before")
-    j.page.select_option("#look-accent", "teal")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.select_option("#look-accent", "teal"))
     j.check("changing the colour shows 'Resume look saved'", "resume look saved" in msg.lower(), msg)
     env = (j.data / ".env").read_text(encoding="utf-8")
     j.check(".env has RESUME_ACCENT=teal", "RESUME_ACCENT=teal" in env, env)
@@ -185,8 +189,7 @@ def more_menu(j: Journey) -> None:
     j.check("the seed has a job waiting for a rewrite", len(waiting) == 1, len(waiting))
     row = j.page.locator("#jobs tr", has=j.page.locator("option", has_text="Cancel the rewrite"))
     j.shot("before")
-    row.locator("select.more-menu").select_option(label="Cancel the rewrite")
-    msg = j.toast()
+    msg = j.toast_after(lambda: row.locator("select.more-menu").select_option(label="Cancel the rewrite"))
     j.check("'Cancel the rewrite' shows 'Rewrite cancelled'", "rewrite cancelled" in msg.lower(), msg)
     still = [x for x in j.api("/api/jobs?view=ready") if x.get("redo_requested")]
     j.check("no job waits for a rewrite any more", not still, still)
@@ -195,8 +198,7 @@ def more_menu(j: Journey) -> None:
     first = j.page.locator("#jobs tr").first
     title = first.locator("td:nth-child(2) a").text_content()
     j.accept_dialogs = True  # "Mark … as applied?" → OK
-    first.locator("select.more-menu").select_option(label="I applied myself")
-    msg = j.toast()
+    msg = j.toast_after(lambda: first.locator("select.more-menu").select_option(label="I applied myself"))
     j.accept_dialogs = False
     j.check("'I applied myself' shows 'Marked as applied'", "marked as applied" in msg.lower(), msg)
     applied = j.api("/api/jobs?view=applied")
@@ -214,8 +216,7 @@ def ai_settings(j: Journey) -> None:
     j.page.check('input[name="engine"][value="local_playwright"]')
     j.page.click('details[data-provider="gemini"] > summary:has-text("Request limits")')  # collapsed by default
     j.page.fill("#daily-limit", "321")
-    j.page.click("#save-settings")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click("#save-settings"))
     j.check("save shows 'Settings saved'", "settings saved" in msg.lower(), msg)
     env = (j.data / ".env").read_text(encoding="utf-8")
     j.check(".env has the engine and the limit",
@@ -233,14 +234,13 @@ def skills(j: Journey) -> None:
     prof = json.loads((j.data / "profile.json").read_text(encoding="utf-8"))
     prof["personal"]["phone"] = ""  # her state: contact details not filled in yet
     (j.data / "profile.json").write_text(json.dumps(prof, indent=2), encoding="utf-8")
-    j.page.reload(wait_until="networkidle")
+    j.reload()
     j.setup_step("Industry and skills")
     box = j.page.locator('#skills-slot input[data-path^="skills_boundary."]').first
     key = (box.get_attribute("data-path") or "").split(".")[1]
     box.fill((box.input_value() + ", Tableau").lstrip(", "))
     j.shot("before-save")
-    j.page.click('.setup-panel.active .save-profile')
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click('.setup-panel.active .save-profile'))
     j.check("save works and names what's still needed", msg.lower().startswith("saved") and "phone" in msg.lower(), msg)
     saved = json.loads((j.data / "profile.json").read_text(encoding="utf-8"))
     j.check(f"profile.json skills_boundary.{key} has Tableau", "Tableau" in saved["skills_boundary"].get(key, []),
@@ -252,8 +252,7 @@ def extras(j: Journey) -> None:
     """features/optional-extras.md: save a writing sample and a story; both files change."""
     j.setup_step("Optional extras")
     j.page.fill("#writing-sample", "Dear team, I keep reports short and lead with the number that matters.")
-    j.page.click("#save-writing")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click("#save-writing"))
     j.check("writing sample save shows 'Saved'", msg.strip().lower().startswith("saved"), msg)
     sample_file = j.data / "writing_sample.txt"
     sample = sample_file.read_text(encoding="utf-8") if sample_file.exists() else ""
@@ -262,13 +261,12 @@ def extras(j: Journey) -> None:
     story = j.page.locator("#stories .story").last
     story.locator(".story-role").fill("Harbour Analytics (Data Analyst intern)")
     story.locator(".story-answer").fill("Rebuilt the weekly churn report in Python: 4 hours down to 20 minutes.")
-    j.page.click("#save-stories")
-    msg = j.toast()
+    msg = j.toast_after(lambda: j.page.click("#save-stories"))
     j.check("save shows 'Stories saved'", "stories saved" in msg.lower(), msg)
     path = j.data / "stories.json"
     saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     j.check("stories.json has the story", any("churn report" in str(x) for x in saved), saved)
-    j.page.reload(wait_until="networkidle")
+    j.reload()
     j.setup_step("Optional extras")
     answers = j.page.locator("#stories .story-answer").evaluate_all("e => e.map(x => x.value)")
     j.check("the story is still listed after a reload", any("churn report" in v for v in answers), answers)
