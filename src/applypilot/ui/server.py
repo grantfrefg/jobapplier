@@ -17,19 +17,19 @@ from __future__ import annotations
 
 import json
 import os
-import queue
 import shutil
 import subprocess
 import sys
-import threading
 import time
-from collections import deque
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from applypilot import budget, config
+from applypilot import config
+from applypilot.ui import setup_status
+from applypilot.ui.background import (ApplySession, SubprocessTask, TabWatch, browser_install_command)
+from applypilot.ui.local_only import LOCAL_HOSTS, env_hosts, host_name, refusal
 
 STATIC_DIR = Path(__file__).parent / "static"
 PROFILE_TEMPLATE_PATH = Path(__file__).parent / "profile_template.json"
@@ -37,10 +37,6 @@ PROFILE_TEMPLATE_PATH = Path(__file__).parent / "profile_template.json"
 _JS = "text/javascript; charset=utf-8"
 STATIC_FILES = {"app.js": _JS, "setup.js": _JS, "jobs.js": _JS, "boot.js": _JS, "app.css": "text/css; charset=utf-8"}
 
-# Names this server answers to. Anything else is refused, so a web page can't
-# reach it through a DNS name pointed at 127.0.0.1 ("DNS rebinding").
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]"}
-UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 ENV_KEYS = ("EXECUTION_ENGINE", "LLM_PROVIDER", "GEMINI_API_KEY", "LLM_MODEL", "OPENAI_API_KEY",
             "ANTHROPIC_API_KEY", "CODEX_MODEL", "CAPSOLVER_API_KEY", "GEMINI_DAILY_LIMIT", "GEMINI_APPLY_RESERVE",
@@ -56,253 +52,6 @@ GATE_DECISIONS = ("applied", "manual", "rescan", "declined")
 # ---------------------------------------------------------------------------
 # Background work: subprocess tasks and the local apply session
 # ---------------------------------------------------------------------------
-
-def applypilot_command(*args: str) -> list[str]:
-    """Command line that runs the Jobapplier CLI in a child process.
-
-    A packaged desktop app has no `python -m`; its executable dispatches
-    CLI arguments itself (see packaging/desktop_entry.py).
-    """
-    if getattr(sys, "frozen", False):
-        return [sys.executable, *args]
-    return [sys.executable, "-m", "applypilot", *args]
-
-
-def browser_install_command() -> tuple[list[str], dict]:
-    """Playwright's own installer for Chromium (works inside a packaged app too)."""
-    from playwright._impl._driver import compute_driver_executable, get_driver_env
-    node, cli = compute_driver_executable()
-    return [node, cli, "install", "--no-shell", "chromium"], get_driver_env()
-
-
-def _student_visa() -> bool:
-    """The profile says Student visa: the search suggests the student job type."""
-    from applypilot import student
-    try:
-        return student.is_student(config.load_profile())
-    except Exception:  # no profile yet
-        return False
-
-
-def _browser_control_ready() -> bool:
-    from applypilot.agent_setup import mcp_command
-    return mcp_command() is not None
-
-
-class TabWatch:
-    """Which browser tabs have the app open, so the desktop app can quit when the last one closes
-    (most people close the tab rather than press Quit).
-
-    Each tab says hello every few seconds and sends a goodbye as it closes. A goodbye isn't final at
-    once: a reload sends one too, then the new page says hello within a second or two. A tab that just
-    goes quiet (the browser crashed, the laptop lid closed) counts as closed after TIMEOUT; browsers
-    slow a hidden tab's timers to about once a minute, so that's generous."""
-
-    GRACE = 10       # seconds after the last goodbye before quitting, so a reload doesn't quit
-    TIMEOUT = 180    # seconds without a hello before a tab counts as gone
-
-    def __init__(self, clock=time.monotonic) -> None:
-        self.clock = clock
-        self.tabs: dict[str, float] = {}
-        self.last_bye: float | None = None
-        self.ever_open = False
-        self._lock = threading.Lock()
-
-    def hello(self, tab: str) -> None:
-        with self._lock:
-            self.tabs[tab[:64]] = self.clock()
-            self.ever_open = True
-
-    def bye(self, tab: str) -> None:
-        with self._lock:
-            self.tabs.pop(tab[:64], None)
-            self.last_bye = self.clock()
-
-    def woke(self) -> None:
-        """The computer was asleep: the tabs couldn't say hello either, so don't count that time."""
-        with self._lock:
-            now = self.clock()
-            self.tabs = {t: now for t in self.tabs}
-
-    def all_closed(self) -> bool:
-        """True once tabs were open and none is now (after the grace period)."""
-        with self._lock:
-            if not self.ever_open:
-                return False  # the page never opened: the idle timer handles that
-            now = self.clock()
-            self.tabs = {t: seen for t, seen in self.tabs.items() if now - seen < self.TIMEOUT}
-            if self.tabs:
-                return False
-            return self.last_bye is None or now - self.last_bye >= self.GRACE
-
-
-class SubprocessTask:
-    """One child process (CLI run or browser install) with a rolling log.
-
-    Output goes through a log file rather than a pipe: a windowed desktop
-    app has no console, and the child re-opens the file itself via
-    APPLYPILOT_CHILD_LOG (see applypilot/__main__.py).
-    """
-
-    def __init__(self) -> None:
-        self.lines: deque[str] = deque(maxlen=3000)
-        self.proc: subprocess.Popen | None = None
-        self.label = ""
-        self.returncode: int | None = None
-        self._lock = threading.Lock()
-
-    @property
-    def running(self) -> bool:
-        # Running until the log pump has drained the output and set returncode,
-        # so callers never see running=False with returncode=None.
-        return self.proc is not None and self.returncode is None
-
-    def start(self, label: str, args: list[str], cmd: list[str] | None = None,
-              env: dict | None = None) -> None:
-        with self._lock:
-            if self.running:
-                raise HTTPException(409, f"'{self.label}' is still running")
-            env = dict(env or os.environ)
-            log_path = config.LOG_DIR / "ui-task.log"
-            log_path.parent.mkdir(parents=True, exist_ok=True)
-            log_path.write_text("", encoding="utf-8")
-            env.update(NO_COLOR="1", TERM="dumb", COLUMNS="120", PYTHONUNBUFFERED="1",
-                       PYTHONIOENCODING="utf-8", APPLYPILOT_CHILD_LOG=str(log_path))
-            self.lines.clear()
-            self.lines.append(f"$ applypilot {' '.join(args)}" if cmd is None else f"$ {label}")
-            self.label, self.returncode, self.proc = label, None, None
-            flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-            with open(log_path, "a", encoding="utf-8") as out:
-                self.proc = subprocess.Popen(
-                    cmd or applypilot_command(*args),
-                    stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-                    env=env, creationflags=flags,
-                )
-            threading.Thread(target=self._pump, args=(self.proc, log_path), daemon=True).start()
-
-    def _pump(self, proc: subprocess.Popen, log_path: Path) -> None:
-        pending = ""
-        with open(log_path, encoding="utf-8", errors="replace") as f:
-            while True:
-                chunk = f.read()
-                if chunk:
-                    pending += chunk.replace("\r\n", "\n").replace("\r", "\n")
-                    *done, pending = pending.split("\n")
-                    self.lines.extend(done)
-                elif proc.poll() is not None:
-                    break
-                else:
-                    time.sleep(0.2)
-        if pending:
-            self.lines.append(pending)
-        self.returncode = proc.returncode
-        self.lines.append(f"[finished with exit code {self.returncode}]")
-
-    def stop(self) -> None:
-        if self.running and self.proc.poll() is None:
-            self.proc.terminate()
-
-    def snapshot(self) -> dict:
-        return {"label": self.label, "running": self.running,
-                "returncode": self.returncode, "log": list(self.lines)[-400:]}
-
-
-class ApplySession:
-    """Runs the local engine for one job in a thread; the gate waits on the UI."""
-
-    def __init__(self) -> None:
-        self.state = "idle"   # idle | filling | waiting | done | error
-        self.job: dict | None = None
-        self.needs: list[str] = []
-        self.result: str | None = None
-        self.message = ""
-        self._decisions: queue.Queue[str] = queue.Queue()
-        self._thread: threading.Thread | None = None
-
-    @property
-    def busy(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
-
-    def start(self, url: str, min_score: int) -> None:
-        if self.busy:
-            raise HTTPException(409, "An application is already in progress")
-        self.state, self.job, self.needs, self.result, self.message = "filling", None, [], None, ""
-        self._decisions = queue.Queue()
-        self._thread = threading.Thread(target=self._run, args=(url, min_score), daemon=True)
-        self._thread.start()
-
-    def _run(self, url: str, min_score: int) -> None:
-        try:
-            self._apply(url, min_score)
-        except Exception as e:  # never leave the page spinning on "filling"
-            self.state, self.message = "error", str(e)[:300]
-
-    def _apply(self, url: str, min_score: int) -> None:
-        from applypilot.apply import launcher, local_engine
-
-        from applypilot.database import get_connection, mark_duplicates
-        conn = get_connection()
-        mark_duplicates(conn)
-        dup = conn.execute(
-            "SELECT c.site, c.applied_at FROM jobs j JOIN jobs c ON c.url = j.duplicate_of WHERE j.url = ?",
-            (url,)).fetchone()
-        if dup:
-            self.state = "error"
-            self.message = (f"This is the same role as a listing on {dup['site']}"
-                            + (", which you've already applied to." if dup["applied_at"]
-                               else ". Apply to that one instead."))
-            return
-        job = launcher.acquire_job(target_url=url, min_score=min_score, worker_id=0)
-        if not job:
-            self.state = "error"
-            self.message = "That job isn't ready to apply (no tailored resume, already in progress, or manual ATS)."
-            return
-        self.job = {k: job.get(k) for k in ("url", "title", "site", "location", "fit_score", "application_url")}
-        try:
-            result, duration_ms = local_engine.run_job(job, gate=self._gate)
-        except Exception as e:  # browser failed to launch, profile missing, ...
-            launcher.release_lock(job["url"])
-            self.state, self.message = "error", str(e)[:300]
-            return
-        launcher.record_result(job, result, duration_ms)
-        self.state, self.result = "done", result
-
-    def _gate(self, page, needs_attention: list[str], dry_run: bool, snapshot=None) -> str:
-        """Same contract as local_engine._approval_gate, answered from the UI.
-
-        `snapshot()` records the answers on the page for the answer bank; it's
-        called every few seconds so your edits are kept even after Submit.
-        """
-        self.needs, self.state = needs_attention, "waiting"
-        ticks = 0
-        while True:
-            try:
-                decision = self._decisions.get(timeout=1)
-                break
-            except queue.Empty:
-                if page.is_closed():  # user closed the browser window
-                    decision = "manual"
-                    break
-                ticks += 1
-                if snapshot and ticks % 3 == 0:
-                    snapshot()
-        self.state = "filling" if decision == "rescan" else "closing"
-        return decision
-
-    def decide(self, decision: str) -> None:
-        if self.state != "waiting":
-            raise HTTPException(409, "Nothing is waiting for your approval")
-        # Leave "waiting" now, so a status poll right after can't see the old state
-        self.state = "filling" if decision == "rescan" else "closing"
-        self._decisions.put(decision)
-
-    def snapshot(self) -> dict:
-        from applypilot.apply.local_engine import staged_uploads
-        files = [{"kind": "cover" if p.name.endswith("_Cover_Letter.pdf") else "resume", "name": p.name,
-                  "path": str(p)} for p in staged_uploads()] if self.state == "waiting" else []
-        return {"state": self.state, "busy": self.busy, "job": self.job, "needs_attention": self.needs,
-                "result": self.result, "message": self.message, "files": files,
-                "upload_dir": str(config.UPLOAD_DIR)}
 
 
 # ---------------------------------------------------------------------------
@@ -389,76 +138,6 @@ def _human_check(job: dict, original: str, openings: dict[str, str]) -> dict | N
     return voice.check(resume, letter, job.get("full_description") or "", original, others)
 
 
-def _industry_chosen() -> str:
-    """The profile's industry ("" if none is chosen): it sets the skill boxes, so Setup asks for it."""
-    try:
-        from applypilot import industries
-        return industries.of(json.loads(config.PROFILE_PATH.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        return ""
-
-
-def _skills_listed() -> bool:
-    """True when the skills list has any skill in it, or you've ticked "My skills list is accurate"
-    (Setup's skills step used to tick itself with every box empty)."""
-    try:
-        profile = json.loads(config.PROFILE_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    boxes = profile.get("skills_boundary") or {}
-    return bool(profile.get("skills_confirmed")) or any(
-        v for v in boxes.values() if isinstance(v, list) and any(str(x).strip() for x in v))
-
-
-CONTACT_FIELDS = {"full_name": "name", "email": "email", "phone": "phone"}
-
-
-def _contact_missing(profile: dict | None = None) -> list[str]:
-    """Which of name, email and phone the saved profile still lacks (all three, with no profile)."""
-    if profile is None:
-        try:
-            profile = json.loads(config.PROFILE_PATH.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return list(CONTACT_FIELDS.values())
-    personal = profile.get("personal") or {}
-    return [label for key, label in CONTACT_FIELDS.items() if not str(personal.get(key, "")).strip()]
-
-
-def _docx_template() -> Path:
-    from applypilot.scoring import docx_fill
-    return docx_fill.template_path()
-
-
-def _example_skills_left() -> list[str]:
-    """Example skills from the profile template that the user never replaced (and doesn't
-    mention in their resume). Tailoring ignores them; Setup asks the user to fix the list."""
-    if not config.PROFILE_PATH.exists():
-        return []
-    try:
-        from applypilot.scoring.facts import Source, template_skills_left
-        profile = json.loads(config.PROFILE_PATH.read_text(encoding="utf-8"))
-        resume = config.RESUME_PATH.read_text(encoding="utf-8") if config.RESUME_PATH.exists() else ""
-    except Exception:
-        return []
-    source = Source(resume)
-    return sorted({s for s in template_skills_left(profile) if not source.mentions(s)})
-
-
-def _budget_status() -> dict | None:
-    """Today's Gemini usage, when Gemini is the provider being used."""
-    if config.get_llm_provider() != config.PROVIDER_GEMINI:
-        return None
-    try:
-        return budget.status(config.get_local_engine_model())
-    except Exception:  # the database isn't ready yet
-        return None
-
-def _discover_failed() -> dict:
-    """The job-board searches that failed or were blocked last time (Run a step again → Discover)."""
-    from applypilot.discovery import retry
-    return retry.summary()
-
-
 def _min_score(body: dict, default: int) -> int:
     """The request's "min_score" as a whole number from 0 to 10, or a 400 that says so."""
     value = body.get("min_score", default)
@@ -469,43 +148,6 @@ def _min_score(body: dict, default: int) -> int:
     if not 0 <= score <= 10 or isinstance(value, bool):
         raise HTTPException(400, "Minimum score must be a whole number from 0 to 10")
     return score
-
-
-def _host_name(netloc: str) -> str:
-    """'localhost:8000' -> 'localhost', '[::1]:8000' -> '[::1]' (lower case)."""
-    netloc = netloc.strip().lower()
-    if netloc.startswith("["):
-        return netloc.split("]", 1)[0] + "]"
-    return netloc.rsplit(":", 1)[0] if netloc.count(":") == 1 else netloc
-
-
-def _env_hosts() -> set[str]:
-    """Extra host names from APPLYPILOT_ALLOWED_HOSTS (comma-separated), e.g. a Codespaces address."""
-    raw = os.environ.get("APPLYPILOT_ALLOWED_HOSTS", "")
-    return {_host_name(h) for h in raw.split(",") if h.strip()}
-
-
-def _refusal(request: Request, allowed_hosts: set[str]) -> str | None:
-    """Why a request must be refused, or None.
-
-    The server can read your resume and profile, change settings and drive a
-    browser, and it has no login. Any web page you visit can send requests to
-    http://localhost, so: only answer to local host names, and only accept
-    changes (POST etc.) from this app's own page, not from another site.
-    """
-    host = request.headers.get("host", "")
-    if _host_name(host) not in allowed_hosts:
-        return "This address isn't allowed. Open the app at http://localhost (see APPLYPILOT_ALLOWED_HOSTS)."
-    if request.method not in UNSAFE_METHODS:
-        return None
-    origin = request.headers.get("origin")
-    if origin is not None:
-        from urllib.parse import urlsplit
-        if origin == "null" or urlsplit(origin).netloc.lower() != host.lower():
-            return "Request from another site refused"
-    elif request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
-        return "Request from another site refused"
-    return None
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
@@ -565,7 +207,7 @@ _MEDIA = {".pdf": "application/pdf",
 # ---------------------------------------------------------------------------
 
 def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
-    """The app. `extra_hosts`: host names to answer to besides localhost (see `_refusal`)."""
+    """The app. `extra_hosts`: host names to answer to besides localhost (see `refusal`)."""
     from applypilot.database import HAS_RESUME, apply_link, get_connection, get_stats, init_db
 
     config.load_env()
@@ -602,11 +244,11 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
     app.state.last_request = time.time()
     app.state.shutdown = None  # set by applypilot.desktop
 
-    allowed_hosts = LOCAL_HOSTS | set(extra_hosts or ()) | _env_hosts()
+    allowed_hosts = LOCAL_HOSTS | set(extra_hosts or ()) | env_hosts()
 
     @app.middleware("http")
     async def _local_only(request: Request, call_next):
-        reason = _refusal(request, allowed_hosts)
+        reason = refusal(request, allowed_hosts)
         if reason:
             return JSONResponse({"detail": reason}, status_code=403)
         app.state.last_request = time.time()
@@ -667,7 +309,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             "tier": tier,
             "tier_label": config.TIER_LABELS.get(tier, ""),
             "checks": {
-                "profile": config.PROFILE_PATH.exists() and not _contact_missing(),
+                "profile": config.PROFILE_PATH.exists() and not setup_status.contact_missing(),
                 "resume_txt": config.RESUME_PATH.exists(),
                 "resume_pdf": config.RESUME_PDF_PATH.exists(),
                 "searches": config.SEARCH_CONFIG_PATH.exists(),
@@ -677,16 +319,16 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
                 "claude_cli": config.agent_cli("claude") is not None,
                 "codex_cli": config.agent_cli("codex") is not None,
                 "agent_cli": config.agent_cli(config.AGENT_ENGINES.get(engine, "claude")) is not None,
-                "browser_control": _browser_control_ready(),
+                "browser_control": setup_status.browser_control_ready(),
                 "browser": bool(config.find_system_browsers()) or config.has_playwright_chromium(),
             },
-            "example_skills": _example_skills_left(),
-            "skills_listed": _skills_listed(),
-            "industry": _industry_chosen(),
+            "example_skills": setup_status.example_skills_left(),
+            "skills_listed": setup_status.skills_listed(),
+            "industry": setup_status.industry_chosen(),
             "stats": {k: stats.get(k, 0) for k in
                       ("total", "scored", "tailored", "with_cover_letter", "applied", "ready_to_apply")},
-            "budget": _budget_status(),
-            "discover_failed": _discover_failed(),
+            "budget": setup_status.budget_status(),
+            "discover_failed": setup_status.discover_failed(),
             "vnc_url": os.environ.get("APPLYPILOT_VNC_URL", ""),
             "data_dir": str(config.APP_DIR),
         }
@@ -813,7 +455,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         # text, and saving just the file used to say "Resume saved" with the resume text still empty.
         text_from, text_missing = "", False
         uploaded = [(name, path) for name, path, f in (
-            ("your PDF", config.RESUME_PDF_PATH, pdf), ("your Word file", _docx_template(), docx))
+            ("your PDF", config.RESUME_PDF_PATH, pdf), ("your Word file", setup_status.docx_template(), docx))
             if f is not None and f.filename]
         if not text.strip() and uploaded:
             from applypilot.own_docs import extract_text
@@ -918,7 +560,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             raise HTTPException(400, "Pick one of the listed options for: "
                                 + ", ".join(b.split(".", 1)[1].replace("_", " ") for b in bad))
         config.PROFILE_PATH.write_text(json.dumps(body, indent=2, ensure_ascii=False), encoding="utf-8")
-        return {**get_profile(), "contact_missing": _contact_missing(body)}
+        return {**get_profile(), "contact_missing": setup_status.contact_missing(body)}
 
     # -- searches ----------------------------------------------------------
 
@@ -941,8 +583,8 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
                 }
             except (yaml.YAMLError, AttributeError, TypeError, ValueError):
                 simple = None
-            return {"exists": True, "yaml": text, "simple": simple, "student_visa": _student_visa()}
-        return {"exists": False, "student_visa": _student_visa(),
+            return {"exists": True, "yaml": text, "simple": simple, "student_visa": setup_status.student_visa()}
+        return {"exists": False, "student_visa": setup_status.student_visa(),
                 "yaml": "# Fill in What jobs to look for above and save: this file is written for you.\n"}
 
     @app.post("/api/searches")
@@ -1538,7 +1180,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         url = str(body.get("url") or "").strip()
         if not url:
             raise HTTPException(400, "Pick a job to apply to")
-        missing = _contact_missing()
+        missing = setup_status.contact_missing()
         if missing:
             raise HTTPException(400, "Add your " + ", ".join(missing) + " first (Setup → Your profile): "
                                      "application forms need them")
@@ -1573,5 +1215,5 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
 
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn
-    extra = [] if host in ("0.0.0.0", "::") else [_host_name(host)]  # e.g. --host 192.168.1.5
+    extra = [] if host in ("0.0.0.0", "::") else [host_name(host)]  # e.g. --host 192.168.1.5
     uvicorn.run(create_app(extra_hosts=extra), host=host, port=port, log_level="warning")
