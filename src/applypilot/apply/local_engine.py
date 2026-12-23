@@ -43,7 +43,7 @@ from applypilot import budget, config
 from applypilot import stories as stories_mod
 from applypilot.apply import adapters, answers
 from applypilot.apply.dashboard import add_event, update_state
-from applypilot.database import apply_link
+from applypilot.database import apply_link, job_title
 
 logger = logging.getLogger(__name__)
 
@@ -1420,17 +1420,17 @@ def run_job(job: dict, worker_id: int = 0, dry_run: bool = False,
     }
     target = apply_link(job)
 
-    update_state(worker_id, status="applying", job_title=job["title"],
+    update_state(worker_id, status="applying", job_title=job_title(job),
                  company=job.get("site", ""), score=job.get("fit_score", 0),
                  start_time=start, actions=0, last_action="local: launching browser")
-    add_event(f"[W{worker_id}] Local engine ({ctx['model']}): {job['title'][:40]}")
-    print(f"\n>>> {job['title']} @ {job.get('site', '')}\n    {target}")
+    add_event(f"[W{worker_id}] Local engine ({ctx['model']}): {job_title(job)[:40]}")
+    print(f"\n>>> {job_title(job)} @ {job.get('site', '')}\n    {target}")
 
     worker_log = config.LOG_DIR / f"local-worker-{worker_id}.log"
     status = "manual"
     # Line-buffered, so the log shows a run while it's still waiting for the user
     with open(worker_log, "a", encoding="utf-8", buffering=1) as lf, sync_playwright() as p:
-        lf.write(f"\n{'=' * 60}\n[{datetime.now():%Y-%m-%d %H:%M:%S}] {job['title']}\n"
+        lf.write(f"\n{'=' * 60}\n[{datetime.now():%Y-%m-%d %H:%M:%S}] {job_title(job)}\n"
                  f"URL: {target}\nModel: {ctx['model']}\n{'=' * 60}\n")
         context = launch_browser(p)
         page = context.pages[0] if context.pages else context.new_page()
@@ -1569,5 +1569,5 @@ def run_job(job: dict, worker_id: int = 0, dry_run: bool = False,
 
     duration_ms = int((time.time() - start) * 1000)
     update_state(worker_id, status=status.split(":")[0], last_action=f"local: {status}")
-    add_event(f"[W{worker_id}] {status.upper()} (local): {job['title'][:30]}")
+    add_event(f"[W{worker_id}] {status.upper()} (local): {job_title(job)[:30]}")
     return status, duration_ms

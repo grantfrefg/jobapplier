@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from applypilot import config, market
+from applypilot.database import job_title
 
 logger = logging.getLogger(__name__)
 
@@ -568,7 +569,7 @@ def build_prompt(job: dict, tailored_resume: str,
 
 == JOB ==
 URL: {job.get('application_url') or job['url']}
-Title: {job['title']}
+Title: {job_title(job)}
 Company: {job.get('site', 'Unknown')}
 Fit Score: {job.get('fit_score', 'N/A')}/10
 

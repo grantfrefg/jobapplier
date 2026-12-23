@@ -17,7 +17,7 @@ from pathlib import Path
 from rich.console import Console
 
 from applypilot.config import APP_DIR
-from applypilot.database import get_connection
+from applypilot.database import get_connection, job_title
 
 console = Console()
 
@@ -145,7 +145,7 @@ def generate_dashboard(output_path: str | None = None) -> str:
             <div class="job-grid">"""
             current_score = score
 
-        title = escape(j["title"] or "Untitled")
+        title = escape(job_title(j))
         url = escape(j["url"] or "")
         salary = escape(j["salary"] or "")
         location = escape(j["location"] or "")
