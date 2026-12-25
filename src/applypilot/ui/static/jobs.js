@@ -52,6 +52,29 @@ $("#run-pipeline").addEventListener("click", () => guarded(async () => {
 }));
 $("#stop-pipeline").addEventListener("click", () => guarded(() => post("/api/pipeline/stop")));
 
+// ---------- add a job you found yourself ----------
+async function addJob(score) {
+  const added = await post("/api/jobs/add", {
+    url: $("#add-url").value, title: $("#add-title").value, company: $("#add-company").value,
+    location: $("#add-location").value, description: $("#add-text").value });
+  for (const id of ["#add-url", "#add-title", "#add-company", "#add-location", "#add-text"]) $(id).value = "";
+  await refreshStatus();
+  const tick = added.stages.map((st) => STAGE_NAMES[st]).join(" and ");  // Score, or Get full ads and Score
+  if (!score) return "Added. To score it, tick only " + tick + " above and press Run (it skips jobs already done).";
+  try {
+    await post("/api/pipeline", { stages: added.stages, min_score: Number($("#min-score").value || 7) });
+  } catch (e) {  // e.g. another run is going: the job is saved either way
+    return "Added, but not scored yet (" + e.message + "). To score it later, tick only " + tick + " above and press Run.";
+  }
+  pollPipeline();
+  return "Added. Scoring it now: it shows under Choose jobs to tailor when that's done.";
+}
+for (const [id, score] of [["#add-score", true], ["#add-only", false]]) {
+  $(id).addEventListener("click", async () => {
+    try { toast(await addJob(score)); } catch (e) { toast(e.message, true); }
+  });
+}
+
 let lastLogLen = -1, wasRunning = false, lastTask = null;
 async function pollPipeline() {
   let t; try { t = await api("/api/pipeline"); } catch { return; }

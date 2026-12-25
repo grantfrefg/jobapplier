@@ -820,6 +820,42 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             task.start("Tailor chosen jobs", args)
         return {"marked": marked, **task.snapshot()}
 
+    @app.post("/api/jobs/add")
+    def add_job(body: dict) -> dict:
+        """A job you found yourself, from its link. With the ad's text pasted in, nothing is fetched (SEEK
+        needs this: its terms forbid automated access, so the app never opens SEEK pages itself); without
+        it, the Enrich step reads the page like any discovered job's. Scoring and tailoring then work as usual."""
+        from datetime import datetime, timezone
+        from urllib.parse import urlsplit
+
+        from applypilot.apply.sites import classify
+        url = str(body.get("url") or "").strip()
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or "." not in parts.netloc:
+            raise HTTPException(400, "Paste the job's full link, starting with https://")
+        title = " ".join(str(body.get("title") or "").split())
+        if not title:
+            raise HTTPException(400, "Add the job title")
+        text = str(body.get("description") or "").strip()
+        board = classify(url)
+        if board["site"] == "seek" and len(text) < 200:
+            raise HTTPException(400, "For a SEEK job, paste the whole ad text too: Jobapplier doesn't open SEEK "
+                                     "pages itself (SEEK's terms forbid it)")
+        conn = get_connection()
+        if conn.execute("SELECT 1 FROM jobs WHERE url = ? OR application_url = ?", (url, url)).fetchone():
+            raise HTTPException(409, "That job is already in your list")
+        now = datetime.now(timezone.utc).isoformat()
+        site = board["site"] if board["site"] != "employer" else parts.netloc.lower().removeprefix("www.")
+        conn.execute(
+            "INSERT INTO jobs (url, title, company, location, site, strategy, discovered_at, application_url, "
+            "description, full_description, detail_scraped_at) VALUES (?, ?, ?, ?, ?, 'added_by_hand', ?, ?, ?, ?, ?)",
+            (url, title, str(body.get("company") or "").strip() or None,
+             str(body.get("location") or "").strip() or None, site, now, url,
+             text[:500] or None, text or None, now if text else None))
+        conn.commit()
+        return {"ok": True, "url": url, "site": site,
+                "stages": ["score"] if text else ["enrich", "score"]}  # what scoring it needs
+
     @app.post("/api/jobs/skip")
     def skip_jobs(body: dict) -> dict:
         """Leave jobs out of tailoring (skip: true) or put them back (skip: false)."""

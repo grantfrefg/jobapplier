@@ -33,6 +33,7 @@ class Journey:
         self.checks: list[dict] = []
         self.shot_n = 0
         self.accept_dialogs = False  # confirm() answers: dismissed unless a journey says it clicks OK
+        self.expected_http: list[tuple[int, str, str]] = []  # (400, "POST", "/api/...") provoked on purpose
 
     def shot(self, label: str) -> None:
         self.shot_n += 1
@@ -64,6 +65,13 @@ class Journey:
         self.page.click('button[data-tab="setup"]')
         self.page.click(f'#setup-steps button.setup-step:has-text("{title}")')
         self.page.wait_for_selector(f'.setup-panel.active[data-title="{title}"]')
+
+
+def is_low(job: dict) -> bool:
+    """The page's own rule for hidden jobs (isLow in jobs.js): scored 1-2, not tailored, applied or queued."""
+    score = job.get("fit_score")
+    return (score is not None and score <= 2 and not job.get("tailored") and not job.get("applied_at")
+            and not job.get("redo_requested"))
 
 
 # ---------- journeys (one per feature file) ----------
@@ -125,7 +133,7 @@ def choose(j: Journey) -> None:
     j.page.click('button[data-tab="find"]')
     j.page.wait_for_selector("#choose-jobs tr")
     jobs = j.api("/api/jobs?view=choose")
-    low = [x for x in jobs if (x.get("fit_score") or 0) <= 2]
+    low = [x for x in jobs if is_low(x)]
     rows = j.page.locator("#choose-jobs tr").count()
     j.shot("hidden")
     j.check("rows = untailored jobs minus the 1-2 scores", rows == len(jobs) - len(low), (rows, len(jobs), len(low)))
@@ -151,7 +159,7 @@ def apply_list(j: Journey) -> None:
     j.page.select_option("#job-view", "all")
     j.page.wait_for_function("document.querySelector('#jobs-low') && document.querySelector('#jobs-low').textContent")
     every = j.api("/api/jobs?view=all")
-    low = [x for x in every if (x.get("fit_score") or 0) <= 2 and not x.get("tailored_at")]
+    low = [x for x in every if is_low(x)]
     j.shot("all")
     j.check("All jobs hides the 1-2 scores", j.page.locator("#jobs tr").count() == len(every) - len(low),
             (j.page.locator("#jobs tr").count(), len(every), len(low)))
@@ -273,8 +281,31 @@ def extras(j: Journey) -> None:
     j.shot("after-reload")
 
 
+def add_job(j: Journey) -> None:
+    """features/add-job.md: add a SEEK job by its link and pasted ad (SEEK pages are never opened)."""
+    j.page.click('button[data-tab="find"]')
+    j.page.click("#add-job > summary")
+    url = "https://www.seek.com.au/job/81234567"
+    j.page.fill("#add-url", url)
+    j.page.fill("#add-title", "Graduate Data Analyst")
+    j.expected_http.append((400, "POST", "/api/jobs/add"))
+    msg = j.toast_after(lambda: j.page.click("#add-only"))
+    j.check("SEEK without the ad text is refused, naming why", "SEEK" in msg and "paste" in msg.lower(), msg)
+    j.page.fill("#add-company", "Harbour Health")
+    j.page.fill("#add-text", "Graduate Data Analyst, Harbour Health, Sydney. SQL, Python and Power BI. " * 5)
+    j.shot("before-add")
+    msg = j.toast_after(lambda: j.page.click("#add-only"))
+    j.check("adding shows 'Added' and how to score it", msg.startswith("Added") and "Score" in msg, msg)
+    added = [x for x in j.api("/api/jobs?view=all") if x.get("url") == url]
+    j.check("the job is in All jobs, from SEEK", len(added) == 1 and added[0].get("site") == "seek",
+            added[:1])
+    j.check("the form is cleared for the next one", j.page.input_value("#add-url") == "")
+    j.shot("after-add")
+
+
 JOURNEYS = {"ai": ai_settings, "resume": resume, "skills": skills, "profile": profile, "search": search,
-            "look": look, "extras": extras, "choose": choose, "apply": apply_list, "more": more_menu}
+            "look": look, "extras": extras, "add": add_job, "choose": choose, "apply": apply_list,
+            "more": more_menu}
 
 
 def launch_browser(p):
@@ -323,7 +354,9 @@ def main() -> int:
                 j.check(f"journey ran to the end ({type(e).__name__})", False, str(e).splitlines()[0])
                 j.shot("error")
             # "error: Failed to load resource" repeats an http line without its URL
-            errors = [c for c in console if c.startswith(("pageerror", "http "))]
+            expected = [(f"http {code}: {method} ", path) for code, method, path in j.expected_http]
+            errors = [c for c in console if c.startswith(("pageerror", "http "))
+                      and not any(c.startswith(head) and path in c for head, path in expected)]
             j.check("no page errors in the console", not errors, errors)
             (out / "console.txt").write_text("\n".join(console), encoding="utf-8")
             ok = all(c["ok"] for c in j.checks)

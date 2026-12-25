@@ -459,6 +459,29 @@
     </details>
   </div>
 
+  <div class="card" id="add-card" style="margin-top:16px">
+    <details id="add-job">
+      <summary><b>Add a job you found yourself</b> <span class="muted">(SEEK, a company's careers page, anywhere)</span></summary>
+      <p class="sub">Paste its link and title. For a SEEK job, also copy the whole ad from the page and paste it below:
+        Jobapplier doesn't open SEEK pages itself (SEEK's terms forbid it). From other sites the ad is read for you if
+        you leave it empty. It's then scored and tailored like any other job.</p>
+      <label for="add-url">Link</label>
+      <input type="text" id="add-url" inputmode="url" autocomplete="off" placeholder="https://www.seek.com.au/job/…">
+      <div class="row">
+        <label style="flex:2;margin:0">Job title <input type="text" id="add-title"></label>
+        <label style="flex:1;margin:0">Company <input type="text" id="add-company"></label>
+        <label style="flex:1;margin:0">Location <input type="text" id="add-location" placeholder="e.g. Sydney NSW"></label>
+      </div>
+      <label for="add-text">The ad's text <span class="muted">(needed for SEEK)</span></label>
+      <textarea id="add-text" rows="6" placeholder="Select all of the job ad on its page, copy it and paste it here"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="add-score">Add and score it</button>
+        <button class="btn secondary" id="add-only">Add only</button>
+        <span class="muted">Scoring uses about 1 AI request.</span>
+      </div>
+    </details>
+  </div>
+
   <div class="card" id="choose-card" style="margin-top:16px">
     <div class="row" style="margin-top:0">
       <h2 style="margin:0">Choose jobs to tailor</h2>

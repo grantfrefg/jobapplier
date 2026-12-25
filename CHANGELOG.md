@@ -8,13 +8,16 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+### Added
+- **Add a job you found yourself** (Find jobs): paste a job's link and title, and for SEEK the ad's text, then press **Add and score it**. The job is then tailored and applied to like any other. SEEK pages are never opened by the app (its terms forbid automated access), so a SEEK job needs the ad pasted; from other sites the ad is read for you when it's left empty.
+
+## [0.20.9] - 2026-12-23
+
 ### Fixed
 - A job with no title could still crash applying, the apply log, prompts and a few CLI and view pages (they read the title directly; tailoring was fixed in 0.20.5). Every place now uses `job_title()`, and a test keeps it that way.
 
 ### Added
 - Internal: `CLAUDE.md` with the repo's working rules and release steps, and a project hook that runs the CI lint before any `git push` by Claude and blocks the push if it fails.
-
-## [0.20.9] - 2026-12-23
 
 ### Changed
 - Internal: the page script is split into four files loaded in order (`app.js`, `setup.js`, `jobs.js`, `boot.js`; together byte-identical to the old `app.js`), and `ui/server.py` moved its background classes, Setup checklist checks and local-only guard into `ui/background.py`, `ui/setup_status.py` and `ui/local_only.py`. No change in behaviour.
