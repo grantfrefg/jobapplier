@@ -111,9 +111,9 @@ async function pollPipeline() {
 const LOW_SCORE = 2;
 const showLow = { choose: false, apply: false };
 const isLow = (j) => j.fit_score != null && j.fit_score <= LOW_SCORE && !j.tailored && !j.applied_at && !j.redo_requested;
-// A job marked to be (re)written is only locked while a run is going: a run that stopped early used to leave it
-// marked and unclickable, with no way to skip it
-const writing = (j) => !!j.redo_requested && !!(lastTask && lastTask.running);
+// A job marked to be (re)written is only locked while a run that writes documents is going: a run that stopped
+// early used to leave it marked and unclickable, and any other run (Discover, Score) locked it too
+const writing = (j) => !!j.redo_requested && !!(lastTask && lastTask.writes);
 function lowNote(n, list, reload) {
   if (!n) return "";
   const shown = showLow[list];

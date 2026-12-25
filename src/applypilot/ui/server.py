@@ -626,7 +626,8 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
         args = ["run", *stages, "--min-score", str(_min_score(body, 7))]
         if body.get("validation") in ("strict", "normal", "lenient"):
             args += ["--validation", body["validation"]]
-        task.start("Find jobs: " + ", ".join(stages), args)
+        task.start("Find jobs: " + ", ".join(stages), args,
+                   writes=bool({"all", "tailor", "cover"} & set(stages)))
         return task.snapshot()
 
     @app.get("/api/pipeline")
@@ -753,7 +754,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             args = ["redo", "--pending"]
             if body.get("validation") in ("strict", "normal", "lenient"):
                 args += ["--validation", body["validation"]]  # the Strictness picked on Find jobs
-            task.start("Redo resumes and cover letters", args)
+            task.start("Redo resumes and cover letters", args, writes=True)
         return {"cleared": marked, "marked": marked, **task.snapshot()}
 
     @app.post("/api/jobs/rerun")
@@ -799,7 +800,8 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             args = ["rerun", step] + (["--url", url] if url else ["--min-score", str(min_score)])
         if body.get("validation") in ("strict", "normal", "lenient"):
             args += ["--validation", body["validation"]]
-        task.start("Run again: " + step + ("" if url else f" ({len(jobs)} jobs)"), args)
+        task.start("Run again: " + step + ("" if url else f" ({len(jobs)} jobs)"), args,
+                   writes=step in ("tailor", "cover"))
         return {**info, **task.snapshot()}
 
     @app.post("/api/jobs/tailor")
@@ -817,7 +819,7 @@ def create_app(extra_hosts: list[str] | None = None) -> FastAPI:
             args = ["redo", "--pending"]
             if body.get("validation") in ("strict", "normal", "lenient"):
                 args += ["--validation", body["validation"]]
-            task.start("Tailor chosen jobs", args)
+            task.start("Tailor chosen jobs", args, writes=True)
         return {"marked": marked, **task.snapshot()}
 
     @app.post("/api/jobs/add")

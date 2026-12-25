@@ -897,3 +897,13 @@ def test_add_a_job_from_its_link(client):
     assert r.json()["site"] == "careers.example.com" and r.json()["stages"] == ["enrich", "score"]
     for bad in ({"url": "seek.com.au/job/1", "title": "x"}, {"url": "https://example.com/j", "title": " "}):
         assert client.post("/api/jobs/add", json=bad).status_code == 400
+
+
+def test_only_runs_that_write_documents_lock_queued_jobs(client, monkeypatch):
+    from applypilot.ui import server
+    seen = []
+    monkeypatch.setattr(server.SubprocessTask, "start",
+                        lambda self, label, args, *a, writes=False, **k: seen.append((label, writes)))
+    for stages in (["discover"], ["score"], ["tailor"], []):
+        client.post("/api/pipeline", json={"stages": stages})
+    assert [w for _, w in seen] == [False, False, True, True]  # [] runs every step, tailoring included

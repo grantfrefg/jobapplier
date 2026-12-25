@@ -216,6 +216,17 @@ def store_jobspy_results(conn: sqlite3.Connection, df, source_label: str) -> tup
 
 # -- Single search execution -------------------------------------------------
 
+def row_location(row) -> str | None:
+    """A result's location for the location check. The board's remote flag reads as "Remote" in the
+    location, so a remote job in another country ("United States", is_remote) is dropped like "Remote - US"
+    (remote rows used to skip the check, letting US and Poland jobs into a Sydney search)."""
+    loc = str(row.get("location", ""))
+    loc = "" if loc in ("nan", "None") else loc
+    if str(row.get("is_remote")).lower() == "true":
+        return f"Remote, {loc}" if loc else "Remote"
+    return loc or None
+
+
 # Search settings job_type -> the JobSpy listing types searched (contract also takes temp roles;
 # student: what fits a student visa's hours, incl. internships and casual/temp work, which boards list apart)
 JOB_TYPES = {"fulltime": ["fulltime"], "parttime": ["parttime"], "contract": ["contract", "temporary"],
@@ -324,10 +335,7 @@ def _run_one_search(
 
     # Filter by location before storing
     before = len(df)
-    df = df[df.apply(lambda row: str(row.get("is_remote")).lower() == "true" or _location_ok(
-        str(row.get("location", "")) if str(row.get("location", "")) != "nan" else None,
-        accept_locs, reject_locs,
-    ), axis=1)]
+    df = df[df.apply(lambda row: _location_ok(row_location(row), accept_locs, reject_locs), axis=1)]
     filtered = before - len(df)
 
     conn = get_connection()

@@ -200,6 +200,8 @@ def test_codex_run(tmp_path, monkeypatch, events, last, expected):
     if expected == "ready":
         log = (tmp_path / "worker-0.log").read_text()
         assert ">> navigate https://jobs.example/apply" in log and "Reconnecting" not in log
+    if expected == "failed:codex_couldnt_use_the_browser":  # the dashboard keeps the reason, not "no result"
+        assert launcher.get_state(0).last_action.startswith("Codex couldn't use the browser")
     if expected == "failed:page_error":
         assert "Browser tool browser_navigate failed: connect ECONNREFUSED" in (tmp_path / "worker-0.log").read_text()
 
