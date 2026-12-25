@@ -340,6 +340,19 @@ def test_a_letter_spaced_resume_is_read_as_words(tmp_path, monkeypatch):
     (tmp_path / "resume.txt").write_text(SPACED)
     config.fix_resume_file()
     assert "Data Analyst, Trip.com 2021 - Present" in (tmp_path / "resume.txt").read_text()
+    assert (tmp_path / "resume.txt.bak").read_text() == SPACED  # the original is kept
+
+
+def test_only_letter_spaced_lines_are_joined():
+    from applypilot.scoring.facts import unspace
+    # A Canva resume: spaced headings and bullets, but a normal contact line and bullet
+    mixed = SPACED + "\nMei Chen | mei@example.com\nManaged a team of five analysts across two sites."
+    out = unspace(mixed)
+    assert "Tools: Power BI, SQL, Excel" in out
+    assert "Managed a team of five analysts across two sites." in out and "Mei Chen | mei@example.com" in out
+    # Accented words are words: a Vietnamese paragraph isn't "letter-spaced"
+    vi = "Kinh nghiệm làm việc: Nhân viên phân tích dữ liệu tại công ty, xây dựng báo cáo hằng tuần. " * 3
+    assert unspace(vi) == vi
 
 
 def test_jobs_finished_before_a_run_stops_are_kept(tailoring_db, use):

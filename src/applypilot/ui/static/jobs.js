@@ -118,9 +118,9 @@ function lowNote(n, list, reload) {
   if (!n) return "";
   const shown = showLow[list];
   return el("p", { class: "muted low-note" },
-    shown ? "Showing " + n + " job" + (n === 1 ? "" : "s") + " that scored 1–2. "
-          : n + " job" + (n === 1 ? "" : "s") + " hidden: scored 1–2 (for example overseas, citizens only or " +
-            "another field). ",
+    shown ? "Showing " + n + " job" + (n === 1 ? "" : "s") + " that scored 2 or less. "
+          : n + " job" + (n === 1 ? "" : "s") + " hidden: scored 2 or less (for example overseas, citizens only, " +
+            "another field, or a title you chose to skip). ",
     el("a", { href: "#", onclick: (e) => { e.preventDefault(); showLow[list] = !shown; reload(); } },
        shown ? "Hide them" : "Show them"));
 }

@@ -68,7 +68,7 @@ class Journey:
 
 
 def is_low(job: dict) -> bool:
-    """The page's own rule for hidden jobs (isLow in jobs.js): scored 1-2, not tailored, applied or queued."""
+    """The page's own rule for hidden jobs (isLow in jobs.js): scored 2 or less, not tailored, applied or queued."""
     score = job.get("fit_score")
     return (score is not None and score <= 2 and not job.get("tailored") and not job.get("applied_at")
             and not job.get("redo_requested"))

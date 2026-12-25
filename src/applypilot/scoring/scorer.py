@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from applypilot import market
 from applypilot.budget import BudgetExhausted
 from applypilot.config import DEFAULTS, RESUME_PATH, load_profile, load_search_config
-from applypilot.database import get_connection, get_jobs_by_stage, mark_duplicates
+from applypilot.database import get_connection, get_jobs_by_stage, job_title, mark_duplicates
 from applypilot.llm import get_client
 from applypilot.scoring.context import candidate_brief
 
@@ -221,7 +221,7 @@ def score_job(resume_text: str, job: dict) -> dict:
     try:
         result = score_batch(resume_text, [job]).get(job["url"])
     except Exception as e:
-        log.error("LLM error scoring job '%s': %s", job.get("title", "?"), e)
+        log.error("LLM error scoring job '%s': %s", job_title(job), e)
         return {"score": 0, "keywords": "", "reasoning": f"LLM error: {e}"}
     return result or {"score": 0, "keywords": "", "reasoning": "LLM returned no score"}
 
@@ -327,7 +327,7 @@ def run_scoring(limit: int = 0, rescore: bool = False, batch_size: int | None = 
             r = results.get(job["url"])
             if r is None:
                 errors += 1
-                log.warning("No score returned for '%s'; will retry next run.", job.get("title", "?")[:60])
+                log.warning("No score returned for '%s'; will retry next run.", job_title(job)[:60])
                 continue
             conn.execute(
                 "UPDATE jobs SET fit_score = ?, score_reasoning = ?, missing_must_haves = ?, scored_at = ? "
@@ -335,7 +335,7 @@ def run_scoring(limit: int = 0, rescore: bool = False, batch_size: int | None = 
                 (r["score"], f"{r['keywords']}\n{r['reasoning']}", r.get("missing", ""), now, job["url"]),
             )
             scored += 1
-            log.info("score=%d  %s", r["score"], job.get("title", "?")[:60])
+            log.info("score=%d  %s", r["score"], job_title(job)[:60])
         conn.commit()
 
     elapsed = time.time() - t0

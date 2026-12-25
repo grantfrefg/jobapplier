@@ -8,6 +8,19 @@ Entries up to 0.3.0 are from the original ApplyPilot.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-25
+
+### Fixed (found in a review of 0.20.1–0.20.9)
+- **Tailoring failed on common education lines.** The 0.20.7 check that every university stays on the resume read "University of Sydney 2022 - Present" (and lines with "at", a plain hyphen, or a city after the name) as an institution called "University of Sydney 2022", found it missing, and failed the job after every retry. It now takes just the institution's name and counts it kept when most of its words are there. "Employment history", "Volunteer experience", "Skills & tools" and similar headings now end the education section, so a work line there isn't read as education.
+- **The letter-spacing repair could glue normal text together.** A resume with some letter-spaced lines had every line joined ("Managedateamoffive…"), and accented words (Vietnamese, for example) looked letter-spaced. Only letter-spaced lines are joined now, words in any script count, and `resume.txt.bak` keeps the original when the app rewrites it.
+- **Remote jobs:** a job a board flags as remote skipped the location check, so a remote job in the United States still reached a Sydney search. It's now checked like "Remote - US". Remote jobs that name no place ("Remote (AEST hours)", "Remote, Full-time", "work with us") are no longer dropped.
+- **Codex:** when Codex never used the browser, the dashboard showed "no result" instead of "Codex couldn't use the browser".
+- A job waiting to be rewritten showed as "Being tailored" and couldn't be ticked during any run (Discover, Score); only runs that write documents lock it now.
+- The Student job type ran LinkedIn's search three times (LinkedIn ignores the job type); it runs once now. The Job type help no longer says LinkedIn is filtered.
+- The desktop app could quit while its tab was still open, if the browser froze the background tab for 3 minutes. A tab that's closed says goodbye at once; a tab that just goes quiet now counts as closed after 30 minutes.
+- `applypilot dashboard` crashed on any scored job (0.20.9's title change), and scoring log lines could crash on a job with no title.
+- The hidden-jobs note said "scored 1–2" but also hid jobs scored 0 (titles you chose to skip); it now says "2 or less".
+
 ### Added
 - **Add a job you found yourself** (Find jobs): paste a job's link and title, and for SEEK the ad's text, then press **Add and score it**. The job is then tailored and applied to like any other. SEEK pages are never opened by the app (its terms forbid automated access), so a SEEK job needs the ad pasted; from other sites the ad is read for you when it's left empty.
 

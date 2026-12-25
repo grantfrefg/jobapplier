@@ -47,3 +47,16 @@ def test_working_holiday_visa_shapes_the_score():
     assert "6 months with one employer" in brief and "wants contract" in brief and "not full-time" in brief
     assert "says nothing about visas" in brief and "silence is not a dealbreaker" in brief
     assert "6 months" not in candidate_brief({"work_authorization": {"work_permit_type": "Australian citizen"}})
+
+
+def test_linkedin_is_searched_once_whatever_the_job_types(monkeypatch):
+    """JobSpy's LinkedIn search ignores job_type: three types used to mean three identical LinkedIn searches."""
+    calls = []
+    monkeypatch.setattr(jobspy, "_scrape_with_retry",
+                        lambda kwargs, max_retries=2: calls.append((kwargs["job_type"], kwargs["site_name"]))
+                        or pd.DataFrame())
+    jobspy._scrape_types({"search_term": "Data Analyst", "site_name": ["indeed", "linkedin"]}, "student", 0)
+    assert calls == [("parttime", ["indeed", "linkedin"]), ("internship", ["indeed"]), ("temporary", ["indeed"])]
+    calls.clear()
+    jobspy._scrape_types({"search_term": "Data Analyst", "site_name": ["linkedin"]}, "student", 0)
+    assert calls == [("parttime", ["linkedin"])]

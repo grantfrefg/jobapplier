@@ -205,18 +205,28 @@ def normalize(text: str) -> str:
     return " " + " ".join(re.findall(r"[a-z0-9+#./-]+", plain)) + " "
 
 
+_LETTERS = re.compile(r"[^\W\d_]+")  # words in any script: "nghiệm" is one word, not "nghi" + "m"
+
+
+def _mostly_single_letters(text: str, at_least: int) -> bool:
+    words = _LETTERS.findall(text or "")
+    return len(words) >= at_least and sum(len(w) == 1 for w in words) / len(words) > 0.5
+
+
 def is_letter_spaced(text: str) -> bool:
     """Text copied out of some PDFs (Canva and other design tools) has a space between every letter:
     "P o w e r  B I". Most of its "words" are then single letters."""
-    words = re.findall(r"[A-Za-z]+", text or "")
-    return len(words) >= 20 and sum(len(w) == 1 for w in words) / len(words) > 0.5
+    return _mostly_single_letters(text, 20)
 
 
 def unspace(text: str) -> str:
-    """Letter-spaced text back into words: single spaces sit between letters, two or more between words."""
+    """Letter-spaced text back into words: single spaces sit between letters, two or more between words.
+    Only the lines that are letter-spaced change: a design-tool resume often mixes them with normal lines
+    (a contact line, a bullet), which joining would glue into one word."""
     if not is_letter_spaced(text):
         return text
     return "\n".join(" ".join(part.replace(" ", "") for part in re.split(r" {2,}", line.strip()))
+                     if _mostly_single_letters(line, 3) else line
                      for line in (text or "").splitlines())
 
 
@@ -581,11 +591,18 @@ def header_problems(header: str, source: Source) -> list[str]:
 
 _EDU_HEADING = re.compile(r"^(education|qualifications|academic [a-z ]+|education (and|&) [a-z ]+)\s*:?$", re.I)
 _OTHER_HEADING = re.compile(
-    r"^(professional |career |work |employment |technical |core |key |relevant )?"
-    r"(summary|profile|objective|about me|experience|employment|work history|skills|competencies|expertise|"
+    r"^(professional |career |work |employment |technical |core |key |relevant |volunteer )?"
+    r"(summary|profile|objective|about me|experience|employment|history|work history|skills|competencies|expertise|"
     r"projects|certifications|certificates|awards|achievements|publications|volunteering|interests|"
-    r"referees|references|languages|training|courses)( and [a-z ]+)?\s*:?$", re.I)
-_INSTITUTION = re.compile(r"[^|,;•–—()]*\b(?:university|college|institute|tafe|polytechnic)\b[^|,;•–—()]*", re.I)
+    r"referees|references|languages|training|courses|leadership|activities|extracurricular( activities)?|"
+    r"hobbies)( (and|&) [a-z ]+)?\s*:?$", re.I)
+_INSTITUTION_WORDS = ("university", "college", "institute", "tafe", "polytechnic")
+# What separates an institution from the rest of its line: | , ; bullets, dashes, brackets, " - ", " at "
+_EDU_SEPARATORS = re.compile(r"\s*(?:[|,;•–—()]|\s-\s|\sat\s)\s*", re.I)
+_DATE_TAIL = re.compile(r"(\s+(\d{4}|\d{1,2}/\d{4}|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|"
+                        r"[a-z]+uary|march|april|june|july|august|september|october|november|december|"
+                        r"present|current|now|expected|-))+\s*$", re.I)
+_NAME_FILLER = {"of", "the", "and", *_INSTITUTION_WORDS}
 
 
 def education_lines(value) -> list[str]:
@@ -604,6 +621,13 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
 
 
+def _institution(part: str) -> str:
+    """The institution in one piece of an education line, without dates after it ("University of Sydney")."""
+    if not any(w in _plain(part).split() for w in _INSTITUTION_WORDS):
+        return ""
+    return " ".join(_DATE_TAIL.sub("", re.sub(r"^at\s+", "", part.strip(), flags=re.I)).split())
+
+
 def resume_institutions(resume_text: str) -> list[str]:
     """Universities, colleges and TAFEs named in the resume's education section, so a tailored
     resume can't quietly drop one (most often the degree still being studied)."""
@@ -619,14 +643,22 @@ def resume_institutions(resume_text: str) -> list[str]:
         if inside and _OTHER_HEADING.match(line):
             inside = False
         if inside:
-            for m in _INSTITUTION.finditer(line):
-                name = " ".join(m.group(0).split())
+            for part in _EDU_SEPARATORS.split(line):
+                name = _institution(part)
                 if name and _plain(name) not in {_plain(f) for f in found}:
                     found.append(name)
     return found
 
 
+def _kept(name: str, have: set[str]) -> bool:
+    """The tailored education names this institution: most of its distinguishing words are there
+    ("University of New South Wales Sydney" is kept by "University of New South Wales")."""
+    words = _plain(name).split()
+    own = [w for w in words if w not in _NAME_FILLER] or words
+    return sum(w in have for w in own) / len(own) >= 2 / 3
+
+
 def missing_institutions(resume_text: str, education: list[str]) -> list[str]:
     """Institutions in the resume's education section that the tailored education leaves out."""
-    have = _plain(" ".join(education))
-    return [name for name in resume_institutions(resume_text) if _plain(name) not in have]
+    have = set(_plain(" ".join(education)).split())
+    return [name for name in resume_institutions(resume_text) if not _kept(name, have)]

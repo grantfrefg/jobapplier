@@ -2,6 +2,8 @@
 
 import copy
 
+import pytest
+
 from applypilot.scoring import facts, tailor
 
 RESUME = (
@@ -58,3 +60,32 @@ def test_pdf_shows_each_qualification_on_its_own_line():
     html = pdf.build_html(pdf.parse_resume(text))
     for line in RESUME_DATA["education"]:
         assert f'<div class="edu">{line}</div>' in html
+
+
+@pytest.mark.parametrize("line, tailored", [
+    ("University of Sydney 2022 - Present", "University of Sydney | Bachelor of Commerce | 2022 - Present"),
+    ("Western Sydney University Feb 2023 – Present",
+     "Western Sydney University | Bachelor of Nursing | 2023 - Present"),
+    ("Bachelor of Information Technology - University of Technology Sydney",
+     "University of Technology Sydney | Bachelor of Information Technology"),
+    ("Bachelor of Science (Computer Science) at Macquarie University", "Macquarie University | Bachelor of Science"),
+    ("University of New South Wales Sydney", "University of New South Wales | Master of Data Science"),
+    ("TAFE NSW, Certificate IV in Business, 2019", "TAFE NSW | Certificate IV in Business | 2019"),
+])
+def test_an_institution_kept_in_its_own_words_isnt_reported_missing(line, tailored):
+    resume = f"Mei Chen\n\nEDUCATION\n{line}\n\nSKILLS\nExcel\n"
+    assert facts.resume_institutions(resume), line  # it is found...
+    assert facts.missing_institutions(resume, [tailored]) == []  # ...and the tailored line counts
+
+
+def test_a_dropped_institution_is_still_caught():
+    resume = "EDUCATION\nUniversity of Sydney 2024 - Present\nWestern Sydney University 2021\n\nSKILLS\nExcel\n"
+    assert facts.missing_institutions(resume, ["University of Sydney | Master of Data Science"]) == [
+        "Western Sydney University"]
+
+
+@pytest.mark.parametrize("heading", ["EMPLOYMENT HISTORY", "VOLUNTEER EXPERIENCE", "SKILLS & TOOLS",
+                                     "Leadership and Activities", "EXTRACURRICULAR"])
+def test_work_after_education_isnt_counted_as_education(heading):
+    resume = f"EDUCATION\nUniversity of Sydney 2024 - Present\n\n{heading}\nStudent Ambassador, Macquarie University\n"
+    assert facts.resume_institutions(resume) == ["University of Sydney"]

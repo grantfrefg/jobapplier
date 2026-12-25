@@ -41,11 +41,12 @@ class TabWatch:
 
     Each tab says hello every few seconds and sends a goodbye as it closes. A goodbye isn't final at
     once: a reload sends one too, then the new page says hello within a second or two. A tab that just
-    goes quiet (the browser crashed, the laptop lid closed) counts as closed after TIMEOUT; browsers
-    slow a hidden tab's timers to about once a minute, so that's generous."""
+    goes quiet (the browser crashed) counts as closed after TIMEOUT. That's long on purpose: browsers
+    slow, freeze or discard background tabs (Chrome's Memory Saver, Safari on a Mac), and a tab that's
+    still open must not lose its app; closing a tab sends a goodbye, so it doesn't wait for this."""
 
     GRACE = 10       # seconds after the last goodbye before quitting, so a reload doesn't quit
-    TIMEOUT = 180    # seconds without a hello before a tab counts as gone
+    TIMEOUT = 1800   # seconds without a hello before a quiet tab counts as gone
 
     def __init__(self, clock=time.monotonic) -> None:
         self.clock = clock

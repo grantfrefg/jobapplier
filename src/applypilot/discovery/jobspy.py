@@ -239,7 +239,17 @@ def _scrape_types(kwargs: dict, job_type: str, max_retries: int):
     types = JOB_TYPES.get(job_type or "")
     if not types:
         return _scrape_with_retry(kwargs, max_retries=max_retries)
-    frames = [_scrape_with_retry({**kwargs, "job_type": t}, max_retries=max_retries) for t in types]
+    # JobSpy's LinkedIn search ignores the job type, so with several types it would run the same search
+    # (with every full ad fetched) once per type: LinkedIn is searched with the first type only
+    sites = list(kwargs.get("site_name") or [])
+    frames = []
+    for i, t in enumerate(types):
+        call = {**kwargs, "job_type": t}
+        if i and "linkedin" in sites:
+            if sites == ["linkedin"]:
+                break
+            call["site_name"] = [x for x in sites if x != "linkedin"]
+        frames.append(_scrape_with_retry(call, max_retries=max_retries))
     frames = [f for f in frames if f is not None and len(f)]
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
