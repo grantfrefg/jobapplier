@@ -41,11 +41,12 @@ class TabWatch:
 
     Each tab says hello every few seconds and sends a goodbye as it closes. A goodbye isn't final at
     once: a reload sends one too, then the new page says hello within a second or two. A tab that just
-    goes quiet (the browser crashed, the laptop lid closed) counts as closed after TIMEOUT; browsers
-    slow a hidden tab's timers to about once a minute, so that's generous."""
+    goes quiet (the browser crashed) counts as closed after TIMEOUT. That's long on purpose: browsers
+    slow, freeze or discard background tabs (Chrome's Memory Saver, Safari on a Mac), and a tab that's
+    still open must not lose its app; closing a tab sends a goodbye, so it doesn't wait for this."""
 
     GRACE = 10       # seconds after the last goodbye before quitting, so a reload doesn't quit
-    TIMEOUT = 180    # seconds without a hello before a tab counts as gone
+    TIMEOUT = 1800   # seconds without a hello before a quiet tab counts as gone
 
     def __init__(self, clock=time.monotonic) -> None:
         self.clock = clock
@@ -94,6 +95,7 @@ class SubprocessTask:
         self.lines: deque[str] = deque(maxlen=3000)
         self.proc: subprocess.Popen | None = None
         self.label = ""
+        self.writes = False  # this run writes resumes or cover letters (so jobs queued for it are busy)
         self.returncode: int | None = None
         self._lock = threading.Lock()
 
@@ -104,7 +106,7 @@ class SubprocessTask:
         return self.proc is not None and self.returncode is None
 
     def start(self, label: str, args: list[str], cmd: list[str] | None = None,
-              env: dict | None = None) -> None:
+              env: dict | None = None, writes: bool = False) -> None:
         with self._lock:
             if self.running:
                 raise HTTPException(409, f"'{self.label}' is still running")
@@ -116,7 +118,7 @@ class SubprocessTask:
                        PYTHONIOENCODING="utf-8", APPLYPILOT_CHILD_LOG=str(log_path))
             self.lines.clear()
             self.lines.append(f"$ applypilot {' '.join(args)}" if cmd is None else f"$ {label}")
-            self.label, self.returncode, self.proc = label, None, None
+            self.label, self.returncode, self.proc, self.writes = label, None, None, writes
             flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
             with open(log_path, "a", encoding="utf-8") as out:
                 self.proc = subprocess.Popen(
@@ -149,7 +151,7 @@ class SubprocessTask:
             self.proc.terminate()
 
     def snapshot(self) -> dict:
-        return {"label": self.label, "running": self.running,
+        return {"label": self.label, "running": self.running, "writes": self.running and self.writes,
                 "returncode": self.returncode, "log": list(self.lines)[-400:]}
 
 

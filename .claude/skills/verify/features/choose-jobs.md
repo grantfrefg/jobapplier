@@ -4,9 +4,9 @@ Scored jobs that don't have a tailored resume yet, best match first. You tick th
 
 ## Sub-features
 
-- **Low scores are hidden by default.** Jobs scored 1–2 are hidden, and the `#choose-low` note offers **Show them** / **Hide them**.
+- **Low scores are hidden by default.** Jobs scored 2 or less are hidden (0 is a title the user chose to skip), and the `#choose-low` note offers **Show them** / **Hide them**.
 - **Ticking counts jobs.** Ticking a row counts it on **Tailor ticked jobs (N)**. **Skip ticked** moves rows to the Skipped view.
-- **Busy jobs are locked.** A job being tailored is locked only while a run is going. A stopped run's job says "Waiting to be tailored" and can be ticked or skipped.
+- **Busy jobs are locked.** A job queued to be tailored is locked only while a run that writes documents is going (the task snapshot's `writes`). A stopped run's job says "Waiting to be tailored" and can be ticked or skipped.
 - **The run controls sit on the same tab.** The **Run** card above the list (stages, Run a step again) uses the AI and job boards, so it isn't driven here.
 
 ## How to get to it (user POV)

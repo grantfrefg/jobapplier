@@ -876,3 +876,34 @@ def test_searches_say_when_the_profile_is_on_a_student_visa(client):
     config.PROFILE_PATH.write_text(json.dumps({"work_authorization": {"work_permit_type": "Student visa"}}),
                                    encoding="utf-8")
     assert client.get("/api/searches").json()["student_visa"] is True
+
+
+def test_add_a_job_from_its_link(client):
+    from applypilot import database
+    ad = "Graduate Data Analyst at Harbour Health. " * 10
+    seek = "https://www.seek.com.au/job/81234567"
+    # SEEK pages are never opened by the app, so its ad text must be pasted
+    r = client.post("/api/jobs/add", json={"url": seek, "title": "Graduate Data Analyst"})
+    assert r.status_code == 400 and "SEEK" in r.json()["detail"]
+    r = client.post("/api/jobs/add", json={"url": seek, "title": " Graduate  Data Analyst ",
+                                           "company": "Harbour Health", "description": ad})
+    assert r.json() == {"ok": True, "url": seek, "site": "seek", "stages": ["score"]}
+    row = dict(database.get_connection().execute("SELECT * FROM jobs WHERE url = ?", (seek,)).fetchone())
+    assert row["title"] == "Graduate Data Analyst" and row["full_description"] == ad.strip()
+    assert row["detail_scraped_at"] and row["strategy"] == "added_by_hand"  # enrich won't fetch it
+    assert client.post("/api/jobs/add", json={"url": seek, "title": "x", "description": ad}).status_code == 409
+    # Elsewhere the ad can be read by the Enrich step
+    r = client.post("/api/jobs/add", json={"url": "https://careers.example.com/jobs/42", "title": "Analyst"})
+    assert r.json()["site"] == "careers.example.com" and r.json()["stages"] == ["enrich", "score"]
+    for bad in ({"url": "seek.com.au/job/1", "title": "x"}, {"url": "https://example.com/j", "title": " "}):
+        assert client.post("/api/jobs/add", json=bad).status_code == 400
+
+
+def test_only_runs_that_write_documents_lock_queued_jobs(client, monkeypatch):
+    from applypilot.ui import server
+    seen = []
+    monkeypatch.setattr(server.SubprocessTask, "start",
+                        lambda self, label, args, *a, writes=False, **k: seen.append((label, writes)))
+    for stages in (["discover"], ["score"], ["tailor"], []):
+        client.post("/api/pipeline", json={"stages": stages})
+    assert [w for _, w in seen] == [False, False, True, True]  # [] runs every step, tailoring included

@@ -288,8 +288,29 @@ def test_workday_skips_jobs_it_already_has(tmp_path, monkeypatch):
     ("Remote", True), ("Fully remote - worldwide", True), ("Remote (Australia)", True), ("Remote - APAC", True),
     ("Remote - Melbourne", True), ("Remote, Sydney NSW", True), ("Remote - New Zealand or Australia", True),
     ("Warsaw, Poland", False), ("Sydney, NSW", True),
+    # in reach: hours, kinds of work and plain words aren't places
+    ("Remote (AEST hours)", True), ("Remote, Full-time", True), ("Remote - Telecommute", True),
+    ("Remote - work with us", True), ("Remote, US hours", False),
 ])
 def test_remote_jobs_in_another_country_are_dropped(location, kept):
     """Every remote job used to be kept, so a Sydney search listed jobs in Poland and the US."""
     from applypilot import config
     assert config.location_ok(location, ["Sydney", "NSW", "New South Wales"], []) is kept
+
+
+def test_remote_flagged_board_results_go_through_the_location_check():
+    from applypilot.config import location_ok
+    from applypilot.discovery.jobspy import row_location
+    sydney = (["Sydney", "NSW"], [])
+    rows = [({"location": "United States", "is_remote": True}, False),   # used to be kept: the flag skipped it
+            ({"location": "Sydney, NSW", "is_remote": True}, True),
+            ({"location": float("nan"), "is_remote": True}, True),        # remote, nowhere named
+            ({"location": "Warsaw, Poland", "is_remote": False}, False),
+            ({"location": "Sydney, NSW", "is_remote": False}, True)]
+    for row, keep in rows:
+        assert location_ok(row_location(row), *sydney) is keep, row
+
+
+def test_your_place_names_match_in_any_case():
+    from applypilot.config import location_ok
+    assert location_ok("Parramatta NSW", ["nsw"], []) and location_ok("Remote, nsw", ["NSW"], [])

@@ -10,7 +10,7 @@ Data: `GET /api/jobs?view=ready|quick|applied|all`.
 
 ## Sub-features
 
-- **Low scores are hidden in All jobs.** Untailored jobs scored 1–2 are hidden, with a **Show them** note in `#jobs-low`. Tailored or applied jobs always show.
+- **Low scores are hidden in All jobs.** Untailored jobs scored 2 or less are hidden (0 is a title the user chose to skip), with a **Show them** note in `#jobs-low`. Tailored or applied jobs always show.
 - **Each row has a More… menu.** Depending on the job it offers Cancel the rewrite, I applied myself, Write new documents, a Run-again step, and Reset. The toolbar's More… (`#jobs-more`) offers Check where each job applies and Write new documents for every job.
 - **Narrow screens get cards.** On a phone-width screen the table (`#jobs-table`) becomes cards.
 - **Applying isn't driven here.** The Apply button opens a browser on the employer's site, so it isn't driven here.

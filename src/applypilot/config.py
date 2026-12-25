@@ -205,6 +205,7 @@ def fix_resume_file() -> None:
     from applypilot.scoring.facts import unspace
     fixed = unspace(text)
     if fixed != text:
+        RESUME_PATH.with_name(RESUME_PATH.name + ".bak").write_text(text, encoding="utf-8")  # the original, kept
         RESUME_PATH.write_text(fixed.strip() + "\n", encoding="utf-8")
 
 
@@ -245,6 +246,10 @@ _REMOTE_FILLER = {
     "location", "locations", "position", "job", "or", "and", "any", "friendly", "first", "flexible", "office",
     "hybrid", "on", "site", "onsite", "worldwide", "global", "globally", "time", "zone", "timezone", "within",
     "country", "role", "opportunity", "possible", "option", "optional", "ok", "available",
+    # hours, time zones and kinds of work ("Remote (AEST hours)", "Remote, Full-time", "work with us")
+    "full", "part", "partial", "telecommute", "telework", "teleworking", "hours", "hour", "business", "aest",
+    "aedt", "awst", "acst", "acdt", "aet", "nzst", "gmt", "bst", "utc", "cet", "contract", "permanent", "casual",
+    "temporary", "temp", "with", "us", "you", "your", "team", "days", "week", "per", "a",
 }
 _home_cache: dict = {}
 
@@ -288,6 +293,12 @@ def location_ok(location: str | None, accept: list[str], reject: list[str]) -> b
     def _hit(pattern: str) -> bool:
         return re.search(rf"(?<!\w){re.escape(pattern.lower())}(?!\w)", loc) is not None
 
+    def _foreign(place: str) -> bool:
+        # A short code ("US", "UK", "EU") counts only in capitals: "work with us" names no country
+        if len(place.replace(".", "")) <= 3:
+            return re.search(rf"(?<!\w){re.escape(place)}(?!\w)", location) is not None
+        return _hit(place)
+
     if any(r in loc for r in _REMOTE_WORDS):
         if not accept:
             return True  # no places set: every remote job is in reach
@@ -297,7 +308,7 @@ def location_ok(location: str | None, accept: list[str], reject: list[str]) -> b
         # doesn't, since it may be another country's ("Remote, WA, US")
         if any(_hit(m) for m in mine if len(m) > 3):
             return True
-        if any(_hit(f) for f in FOREIGN_PLACES if f.lower() not in mine_low):
+        if any(_foreign(f) for f in FOREIGN_PLACES if f.lower() not in mine_low):
             return False
         if any(_hit(m) for m in mine):
             return True

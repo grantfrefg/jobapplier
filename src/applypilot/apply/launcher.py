@@ -491,8 +491,10 @@ def run_job(job: dict, port: int, worker_id: int = 0,
             _kill_process_tree(proc.pid)
 
 
-def _outcome(output: str, job: dict, worker_id: int, start: float, agent: str) -> tuple[str, int]:
-    """Read the agent's RESULT:... line (Claude Code and Codex end the same way)."""
+def _outcome(output: str, job: dict, worker_id: int, start: float, agent: str,
+             no_result: tuple[str, str] = ("no_result_line", "")) -> tuple[str, int]:
+    """Read the agent's RESULT:... line (Claude Code and Codex end the same way). `no_result` is the
+    (reason, message) to report when there's none, if the caller knows why."""
     elapsed = int(time.time() - start)
     duration_ms = int((time.time() - start) * 1000)
 
@@ -531,9 +533,10 @@ def _outcome(output: str, job: dict, worker_id: int, start: float, agent: str) -
                 return f"failed:{reason}", duration_ms
         return "failed:unknown", duration_ms
 
-    add_event(f"[W{worker_id}] NO RESULT ({elapsed}s)")
-    update_state(worker_id, status="failed", last_action=f"no result ({elapsed}s)")
-    return "failed:no_result_line", duration_ms
+    reason, message = no_result
+    add_event(f"[W{worker_id}] {message or 'NO RESULT'} ({elapsed}s)")
+    update_state(worker_id, status="failed", last_action=(message or "no result")[:35] + f" ({elapsed}s)")
+    return f"failed:{reason}", duration_ms
 
 
 # ---------------------------------------------------------------------------
@@ -659,11 +662,10 @@ def _run_codex(job: dict, port: int, worker_id: int, dry_run: bool) -> tuple[str
         if "RESULT:" not in output and not browser_calls:
             # Codex ran but never touched the browser: its browser tools didn't start
             last = next((ln for ln in reversed(output.splitlines()) if ln.strip()), "")
-            add_event(f"[W{worker_id}] Codex couldn't use the browser: {last[:120] or 'no details'}. "
-                      f"Check Setup → Set up browser control; details in {worker_log.name}")
-            update_state(worker_id, status="failed", last_action="Codex couldn't use the browser")
-            _outcome(output, job, worker_id, start, "codex")  # keeps the usual per-job log
-            return "failed:codex_couldnt_use_the_browser", int((time.time() - start) * 1000)
+            add_event(f"[W{worker_id}] Codex's last words: {last[:120] or 'none'}. Check Setup → Set up "
+                      f"browser control; details in {worker_log.name}")
+            return _outcome(output, job, worker_id, start, "codex",
+                            no_result=("codex_couldnt_use_the_browser", "Codex couldn't use the browser"))
         return _outcome(output, job, worker_id, start, "codex")
     except FileNotFoundError:
         add_event(f"[W{worker_id}] Codex CLI not found")

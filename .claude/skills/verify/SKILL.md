@@ -35,7 +35,7 @@ Read-only. It checks four things: the process is alive, the served version equal
 python .claude/skills/verify/scripts/drive.py "$RUN" resume profile   # or: all
 ```
 
-Journeys, in Setup order: `ai`, `resume`, `skills`, `profile`, `search`, `look`, `extras`, then `choose`, `apply`, `more`. Each one is a function in `drive.py`, and there is one feature file per journey in `features/`. They click the way a person does:
+Journeys, in Setup order: `ai`, `resume`, `skills`, `profile`, `search`, `look`, `extras`, then `add`, `choose`, `apply`, `more`. Each one is a function in `drive.py`, and there is one feature file per journey in `features/`. They click the way a person does:
 - tabs: `button[data-tab="setup|find|apply|guide"]`;
 - Setup steps: the left list, `#setup-steps button.setup-step:has-text("<step title>")`, with the panel at `.setup-panel.active[data-title="<step title>"]`;
 - save buttons: `#save-resume`, `#save-profile`, `#save-searches`;
@@ -69,5 +69,5 @@ It kills only the pid that `launch.sh` recorded and deletes that run folder (it 
 ## Gotchas
 
 - **The data folder is read once at import.** `seed.py` and the UI read `APPLYPILOT_DIR` when they start, so a second account means a second `launch.sh`, not a changed environment variable.
-- **Unsaved changes ask before you leave.** Leaving a Setup step with unsaved edits opens a `confirm()` dialog. `drive.py` dismisses dialogs and logs them in `console.txt`, so save before you switch steps. A journey that must click OK sets `j.accept_dialogs = True` around that one action (see `more_menu`).
+- **Unsaved changes ask before you leave.** Leaving a Setup step with unsaved edits opens a `confirm()` dialog. `drive.py` dismisses dialogs and logs them in `console.txt`, so save before you switch steps. A journey that must click OK sets `j.accept_dialogs = True` around that one action (see `more_menu`). A refusal a journey provokes on purpose goes in `j.expected_http` as `(400, "POST", "/api/...")`, so it isn't counted as a page error.
 - **The desktop build isn't covered.** It adds tab-close quitting and native file pickers (`src/applypilot/desktop.py`), and this skill doesn't drive them. Test those with `tests/test_desktop_launch.py` or on a real Mac or Windows build.
